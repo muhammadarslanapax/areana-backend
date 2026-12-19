@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { ReferralsService } from '../promos/referrals.service';
 import { PlansService } from '../plans/plans.service';
 import { BookingsService } from '../bookings/bookings.service';
+import { ShopsService } from '../shops/shops.service';
 
 // Every cron in this service runs on Asia/Karachi wall time — the
 // server's TZ is not trusted for business schedules (a host defaulting
@@ -24,6 +25,7 @@ export class SchedulerService implements OnModuleInit {
     private referrals: ReferralsService,
     private plans: PlansService,
     private bookings: BookingsService,
+    private shops: ShopsService,
   ) {}
 
   /**
@@ -476,6 +478,13 @@ export class SchedulerService implements OnModuleInit {
   // shape as nightly; the reminder claim itself moved into
   // sweepBilling (claim-before-push on billingDueNotifiedFor).
   private billingSweepRunning = false;
+
+  /** Shop subscriptions only. Does not read or write venues. */
+  @Cron('40 0 * * *', PKT)
+  async shopBillingPass() {
+    const paused = await this.shops.pauseExpired();
+    if (paused > 0) this.logger.log(`Shop billing pass paused ${paused} shops`);
+  }
 
   /** Venue plan billing: pause overdue venues, remind on due dates. */
   @Cron('30 0 * * *', PKT)

@@ -13,6 +13,7 @@ datasource db {
 enum RoleScope {
   platform
   arena
+  shop
 }
 
 enum UserStatus {
@@ -117,6 +118,10 @@ model User {
   playerConversations Conversation[] @relation("PlayerConversations")
   sentChatMessages    ChatMessage[]  @relation("SentChatMessages")
   supportTickets      SupportTicket[]
+  ownedShop           Shop?            @relation("ShopOwner")
+  shopPaymentsRecorded ShopPayment[]   @relation("ShopPaymentRecordedBy")
+  shopCart            ShopCart?
+  shopOrders          ShopOrder[]      @relation("ShopOrderBuyer")
 
 }
 
@@ -963,4 +968,200 @@ model Amenity {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Sports shop marketplace. Separate from venue Plan / VenuePayment.
+// Item money is collected by the shop. Areana only records the shop
+// subscription (free period, then admin mark-paid).
+// ---------------------------------------------------------------------------
+enum ShopPayType {
+  cod
+  card_at_shop
+  bank_transfer
+  jazzcash
+  easypaisa
+  other
+}
+
+enum ShopFulfillment {
+  pickup
+  delivery
+}
+
+enum ShopOrderStatus {
+  placed
+  confirmed
+  ready
+  completed
+  cancelled
+}
+
+model ShopPlan {
+  id          String   @id @default(cuid())
+  name        String
+  priceYearly Int      @default(0)
+  freeMonths  Int      @default(3)
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shops       Shop[]
+  payments    ShopPayment[]
+}
+
+model Shop {
+  id             String    @id @default(cuid())
+  ownerId        String    @unique
+  owner          User      @relation("ShopOwner", fields: [ownerId], references: [id])
+  name           String
+  description    String    @default("")
+  phone          String    @default("")
+  address        String    @default("")
+  city           String    @default("")
+  lat            Float?
+  lng            Float?
+  images         String[]  @default([])
+  published      Boolean   @default(false)
+  suspendedAt    DateTime?
+  /// Materialized by the shop billing pass for the admin badge.
+  /// Public visibility uses freeUntil / paidUntil, not this flag.
+  billingPaused  Boolean   @default(false)
+  freeUntil      DateTime?
+  paidUntil      DateTime?
+  planId         String?
+  plan           ShopPlan? @relation(fields: [planId], references: [id])
+  billingStartAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  categories ShopCategory[]
+  products   Product[]
+  payMethods ShopPayMethod[]
+  orders     ShopOrder[]
+  payments   ShopPayment[]
+
+  @@index([published, suspendedAt, city])
+}
+
+model ShopPayment {
+  id           String    @id @default(cuid())
+  shopId       String
+  shop         Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  planId       String?
+  plan         ShopPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  amount       Int
+  method       String
+  periodStart  DateTime?
+  periodEnd    DateTime?
+  note         String?
+  recordedById String?
+  recordedBy   User?     @relation("ShopPaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+
+  @@index([shopId, createdAt])
+}
+
+model ShopCategory {
+  id        String    @id @default(cuid())
+  shopId    String
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  products  Product[]
+
+  @@unique([shopId, name])
+  @@index([shopId])
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  shopId      String
+  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    ShopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name        String
+  description String        @default("")
+  pricePkr    Int
+  stock       Int           @default(0)
+  images      String[]      @default([])
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  cartItems   ShopCartItem[]
+  orderItems  ShopOrderItem[]
+
+  @@index([shopId, isActive])
+}
+
+model ShopPayMethod {
+  id           String      @id @default(cuid())
+  shopId       String
+  shop         Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  type         ShopPayType
+  label        String
+  instructions String      @default("")
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+
+  @@index([shopId, isActive])
+}
+
+model ShopCart {
+  id        String         @id @default(cuid())
+  userId    String         @unique
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     ShopCartItem[]
+  updatedAt DateTime       @updatedAt
+}
+
+model ShopCartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      ShopCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  qty       Int
+  createdAt DateTime @default(now())
+
+  @@unique([cartId, productId])
+}
+
+model ShopOrder {
+  id                    String           @id @default(cuid())
+  code                  String           @unique
+  buyerId               String
+  buyer                 User             @relation("ShopOrderBuyer", fields: [buyerId], references: [id])
+  shopId                String
+  shop                  Shop             @relation(fields: [shopId], references: [id])
+  fulfillment           ShopFulfillment
+  deliveryName          String?
+  deliveryPhone         String?
+  deliveryAddress       String?
+  deliveryCity          String?
+  payMethodType         String
+  payMethodLabel        String
+  payMethodInstructions String           @default("")
+  status                ShopOrderStatus  @default(placed)
+  subtotal              Int
+  collectedAt           DateTime?
+  cancelReason          String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  items                 ShopOrderItem[]
+
+  @@index([buyerId, createdAt])
+  @@index([shopId, status, createdAt])
+}
+
+model ShopOrderItem {
+  id        String     @id @default(cuid())
+  orderId   String
+  order     ShopOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  product   Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name      String
+  unitPrice Int
+  qty       Int
 }

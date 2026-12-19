@@ -101,6 +101,36 @@ export class OwnerRegisterDto {
   phone?: string;
 }
 
+export class ShopRegisterDto {
+  @ApiProperty({ example: 'shop@arena.pk' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @Length(8, 100)
+  password: string;
+
+  @ApiProperty({ example: 'Shop Owner' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ example: 'City Sports' })
+  @IsString()
+  @Length(1, 120)
+  shopName: string;
+
+  @ApiPropertyOptional({ example: '03001234567' })
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @ApiPropertyOptional({ example: 'Lahore' })
+  @IsOptional()
+  @IsString()
+  city?: string;
+}
+
 export class StaffLoginDto {
   @ApiProperty({ example: 'owner@arena.pk' })
   @IsEmail()

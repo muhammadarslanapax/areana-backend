@@ -22,6 +22,7 @@ import { isProfileCompleted } from '../common/user-profile';
 import {
   CompleteProfileDto,
   OwnerRegisterDto,
+  ShopRegisterDto,
   RefreshDto,
   RequestOtpDto,
   SocialLoginDto,
@@ -766,6 +767,33 @@ export class AuthService {
       },
     });
     return { message: 'Owner account created. Waiting for admin approval.', userId: user.id };
+  }
+
+  /** Shop signup. Pending until an admin approves. Billing starts on approval, not here. */
+  async shopRegister(dto: ShopRegisterDto) {
+    const email = dto.email.toLowerCase().trim();
+    const exists = await this.prisma.user.findUnique({ where: { email } });
+    if (exists) throw new ConflictException('Email already registered');
+    const role = await this.prisma.role.findFirst({ where: { name: 'shop_owner', ownerId: null } });
+    if (!role) throw new ConflictException('Shop signup is not available yet');
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        name: dto.name.trim(),
+        phone: dto.phone?.trim(),
+        passwordHash: await bcrypt.hash(dto.password, 10),
+        roleId: role.id,
+        status: UserStatus.pending,
+        ownedShop: {
+          create: {
+            name: dto.shopName.trim(),
+            city: dto.city?.trim() ?? '',
+            phone: dto.phone?.trim() ?? '',
+          },
+        },
+      },
+    });
+    return { message: 'Shop account created. Waiting for admin approval.', userId: user.id };
   }
 
   // --- staff login: owner / staff / super_admin (web panels) ---

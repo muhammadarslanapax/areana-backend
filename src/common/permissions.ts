@@ -25,6 +25,11 @@ export const PERMISSIONS = {
   // lines of the owner dashboard). Staff without this key still see
   // bookings and occupancy, just not money.
   'billing.view': 'View billing and revenue',
+  // shop owner (not arena-grantable)
+  'shop.manage': 'Update own shop profile and publish it',
+  'catalog.manage': 'Manage own shop categories and products',
+  'orders.manage': 'View and update own shop orders',
+  'shop.billing.view': 'View own shop subscription',
   // platform operations
   'venues.onboard': 'Onboard arenas from the admin panel (create owner, venue and courts) and view all venues',
   // super admin (wildcard)

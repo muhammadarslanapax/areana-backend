@@ -32,6 +32,7 @@ import type { UpdatePromoDto } from './dto';
 import { CreateBadgeDto, UpdateBadgeDto } from '../badges/dto';
 import { CourtsService, toYmd } from '../courts/courts.service';
 import { SportsService } from '../sports/sports.service';
+import { ShopsService } from '../shops/shops.service';
 
 @Injectable()
 export class AdminService {
@@ -47,6 +48,7 @@ export class AdminService {
     private plans: PlansService,
     private sports: SportsService,
     private amenities: AmenitiesService,
+    private shops: ShopsService,
   ) {}
 
   private audit(
@@ -287,7 +289,10 @@ export class AdminService {
    * An optional reason is stored on the account and pushed to the user.
    */
   async rejectUser(actorId: string, id: string, reason?: string) {
-    const target = await this.prisma.user.findUnique({ where: { id } });
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      include: { role: { select: { name: true } } },
+    });
     if (!target) throw new NotFoundException('User not found');
     if (target.status !== UserStatus.pending) {
       throw new BadRequestException('Only a pending signup can be rejected');
@@ -306,6 +311,9 @@ export class AdminService {
         data: { type: 'account_rejected' },
       })
       .catch(() => {});
+    if (target.role.name === 'shop_owner') {
+      await this.shops.onRejected(id, reason).catch(() => {});
+    }
     const { passwordHash: _p, ...safe } = user;
     return safe;
   }
@@ -609,6 +617,13 @@ export class AdminService {
           data: { type: 'account_approved' },
         })
         .catch(() => {});
+    }
+    if (
+      status === UserStatus.active &&
+      target.status === UserStatus.pending &&
+      target.role.name === 'shop_owner'
+    ) {
+      await this.shops.onApproved(actorId, id).catch(() => {});
     }
     // Suspending a PLAYER cancels their upcoming bookings through the
     // shared cascade (promo refunds + reschedule rejection + game-post

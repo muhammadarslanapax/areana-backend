@@ -5,6 +5,7 @@ import {
   mapNewAutocomplete,
   mapNewPlaceDetails,
   mapPlaceDetails,
+  withPlaceName,
   type AddressComponent,
   type MappedPlace,
   type NewPlaceDetails,
@@ -131,39 +132,12 @@ export class PlacesService {
 
   async reverse(lat: number, lng: number): Promise<MappedPlace> {
     const key = this.requireKey();
-    try {
-      const data = await this.getJson(`${LEGACY}/geocode/json`, {
-        latlng: `${lat},${lng}`,
-        key,
-        language: 'en',
-        result_type:
-          'sublocality|neighborhood|locality|administrative_area_level_2',
-      });
-      if (data.status !== 'REQUEST_DENIED' && data.status !== 'OVER_QUERY_LIMIT') {
-        return this.mapGeocode(data, lat, lng);
-      }
-    } catch (error) {
-      if (!this.canFallback(error)) throw error;
-    }
-
-    const nearby = await this.postJson(`${PLACES_NEW}/places:searchNearby`, {
-      key,
-      fieldMask: NEARBY_MASK,
-      json: {
-        maxResultCount: 1,
-        rankPreference: 'DISTANCE',
-        languageCode: 'en',
-        locationRestriction: {
-          circle: {
-            center: { latitude: lat, longitude: lng },
-            radius: 150,
-          },
-        },
-      },
-    });
-    const first = Array.isArray(nearby.places) ? (nearby.places[0] as NewPlaceDetails) : undefined;
-    const mapped = first ? mapNewPlaceDetails(first) : null;
-    if (mapped) return { ...mapped, lat, lng };
+    const filtered = await this.geocodePlace(key, lat, lng, true);
+    if (filtered) return filtered;
+    const broad = await this.geocodePlace(key, lat, lng, false);
+    if (broad) return broad;
+    const nearby = await this.nearbyPlace(key, lat, lng);
+    if (nearby) return nearby;
     return {
       id: `geo:${lat},${lng}`,
       primaryText: 'Current location',
@@ -172,6 +146,68 @@ export class PlacesService {
       lat,
       lng,
     };
+  }
+
+  private async geocodePlace(
+    key: string,
+    lat: number,
+    lng: number,
+    areaOnly: boolean,
+  ): Promise<MappedPlace | null> {
+    try {
+      const data = await this.getJson(`${LEGACY}/geocode/json`, {
+        latlng: `${lat},${lng}`,
+        key,
+        language: 'en',
+        ...(areaOnly
+          ? {
+              result_type:
+                'sublocality|neighborhood|locality|administrative_area_level_2',
+            }
+          : {}),
+      });
+      if (data.status === 'REQUEST_DENIED' || data.status === 'OVER_QUERY_LIMIT') {
+        return null;
+      }
+      return withPlaceName(this.mapGeocode(data, lat, lng));
+    } catch (error) {
+      if (!this.canFallback(error)) throw error;
+      return null;
+    }
+  }
+
+  private async nearbyPlace(
+    key: string,
+    lat: number,
+    lng: number,
+  ): Promise<MappedPlace | null> {
+    try {
+      const nearby = await this.postJson(`${PLACES_NEW}/places:searchNearby`, {
+        key,
+        fieldMask: NEARBY_MASK,
+        json: {
+          maxResultCount: 5,
+          rankPreference: 'DISTANCE',
+          languageCode: 'en',
+          locationRestriction: {
+            circle: {
+              center: { latitude: lat, longitude: lng },
+              radius: 2500,
+            },
+          },
+        },
+      });
+      const places = Array.isArray(nearby.places) ? nearby.places : [];
+      for (const place of places) {
+        const mapped = mapNewPlaceDetails(place as NewPlaceDetails);
+        const named = mapped ? withPlaceName({ ...mapped, lat, lng }) : null;
+        if (named) return named;
+      }
+      return null;
+    } catch (error) {
+      if (!this.canFallback(error)) throw error;
+      return null;
+    }
   }
 
   private mapGeocode(
@@ -215,11 +251,12 @@ export class PlacesService {
       },
     });
     if (!mapped) {
+      const address = (result?.formatted_address ?? '').trim();
       return {
         id: result?.place_id || `geo:${lat},${lng}`,
-        primaryText: 'Current location',
-        secondaryText: result?.formatted_address ?? '',
-        label: 'Current location',
+        primaryText: address || 'Current location',
+        secondaryText: address,
+        label: address || 'Current location',
         lat,
         lng,
       };

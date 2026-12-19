@@ -40,6 +40,7 @@ import {
   CompleteProfileDto,
   LogoutDto,
   OwnerRegisterDto,
+  ShopRegisterDto,
   RefreshDto,
   RequestOtpDto,
   SocialLoginDto,
@@ -105,6 +106,14 @@ export class AuthController {
   @Post('owner/register')
   ownerRegister(@Body() dto: OwnerRegisterDto) {
     return this.auth.ownerRegister(dto);
+  }
+
+  /** Shop owners self-register. The account stays pending until an admin approves it. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('shop/register')
+  shopRegister(@Body() dto: ShopRegisterDto) {
+    return this.auth.shopRegister(dto);
   }
 
   // --- owner / staff / super_admin login (web panels) ---
