@@ -32,6 +32,12 @@ export function listingSport(sport?: string, type?: string): string | undefined 
   return scope;
 }
 
+/** City filter: trim, drop a trailing country suffix, ignore blanks. */
+export function listingCity(city?: string): string | undefined {
+  const value = (city ?? '').trim().replace(/,?\s*Pakistan$/i, '').trim();
+  return value || undefined;
+}
+
 /** Comma-separated names, trimmed, de-duplicated, capped. */
 export function splitCsv(raw?: string, max = 12): string[] {
   if (!raw) return [];

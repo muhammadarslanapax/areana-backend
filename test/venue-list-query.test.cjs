@@ -3,6 +3,7 @@ const test = require('node:test');
 const {
   DEFAULT_VENUE_TYPE,
   listingBox,
+  listingCity,
   listingSport,
   listingSports,
   splitCsv,
@@ -53,6 +54,14 @@ test('bounding box needs all four edges and keeps points inside', () => {
   assert.equal(inBoundingBox(31.52, 74.35, box), true);
   assert.equal(inBoundingBox(33, 74.35, box), false);
   assert.equal(inBoundingBox(null, 74.35, box), false);
+});
+
+test('city filter trims blanks and a trailing country suffix', () => {
+  assert.equal(listingCity(undefined), undefined);
+  assert.equal(listingCity('  '), undefined);
+  assert.equal(listingCity(' Lahore '), 'Lahore');
+  assert.equal(listingCity('Lahore, Pakistan'), 'Lahore');
+  assert.equal(listingCity('Haroonabad'), 'Haroonabad');
 });
 
 test('budget keeps rates inside the window and drops venues with no rate', () => {

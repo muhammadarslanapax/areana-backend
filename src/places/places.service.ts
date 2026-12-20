@@ -19,9 +19,9 @@ const CACHE_MAX = 64;
 const AUTOCOMPLETE_MASK =
   'suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat';
 const DETAILS_MASK =
-  'id,displayName,formattedAddress,location,addressComponents';
+  'id,displayName,formattedAddress,location,addressComponents,types,primaryType';
 const NEARBY_MASK =
-  'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents';
+  'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.types,places.primaryType';
 
 type JsonMap = Record<string, unknown>;
 type FetchLike = (
@@ -120,7 +120,7 @@ export class PlacesService {
       place_id: id,
       key,
       language: 'en',
-      fields: 'place_id,name,formatted_address,geometry,address_components',
+      fields: 'place_id,name,formatted_address,geometry,address_components,types',
       ...(token ? { sessiontoken: token } : {}),
     });
     this.assertGoogleOk(data.status, data.error_message);

@@ -20,11 +20,81 @@ export type MappedPlace = {
   label: string;
   lat?: number;
   lng?: number;
+  /** Locality / city name from address components, when Google returns one. */
+  city?: string;
+  /** Neighborhood or sublocality, when the pick is an area rather than a city. */
+  area?: string;
+  types?: string[];
+  /** True when the pick is a city/tehsil and listings should filter by city. */
+  isCity?: boolean;
 };
+
+const CITY_PLACE_TYPES = new Set([
+  'locality',
+  'postal_town',
+  'administrative_area_level_2',
+  'administrative_area_level_3',
+]);
+
+const AREA_PLACE_TYPES = new Set([
+  'sublocality',
+  'sublocality_level_1',
+  'sublocality_level_2',
+  'neighborhood',
+  'route',
+  'street_address',
+  'premise',
+  'point_of_interest',
+  'establishment',
+]);
 
 function component(parts: AddressComponent[], type: string): string {
   const hit = parts.find((part) => (part.types ?? []).includes(type));
   return (hit?.long_name ?? '').trim();
+}
+
+export function placeArea(parts: AddressComponent[] | undefined): string {
+  const list = parts ?? [];
+  return (
+    component(list, 'sublocality_level_1') ||
+    component(list, 'neighborhood') ||
+    component(list, 'sublocality') ||
+    component(list, 'sublocality_level_2')
+  );
+}
+
+export function placeCity(parts: AddressComponent[] | undefined): string {
+  const list = parts ?? [];
+  return (
+    component(list, 'locality') ||
+    component(list, 'administrative_area_level_2') ||
+    component(list, 'postal_town')
+  );
+}
+
+/**
+ * City-level picks (Lahore, Haroonabad) should filter listings by city.
+ * Neighborhoods and landmarks stay distance searches.
+ */
+export function isCityPlace(input: {
+  types?: string[];
+  primaryType?: string;
+  city?: string;
+  area?: string;
+  label?: string;
+  name?: string;
+}): boolean {
+  const types = (input.types ?? []).map((type) => type.trim()).filter(Boolean);
+  const primary = (input.primaryType ?? '').trim();
+  if (primary && AREA_PLACE_TYPES.has(primary)) return false;
+  if (primary && CITY_PLACE_TYPES.has(primary)) return true;
+  const hasCityType = types.some((type) => CITY_PLACE_TYPES.has(type));
+  const hasAreaType = types.some((type) => AREA_PLACE_TYPES.has(type));
+  if (hasCityType && !hasAreaType) return true;
+  const city = (input.city ?? '').trim();
+  const area = (input.area ?? '').trim();
+  const label = (input.label ?? input.name ?? '').trim();
+  return Boolean(city && !area && label && label.toLowerCase() === city.toLowerCase());
 }
 
 /** Area + city for the Explore search field. Never returns "Nearby". */
@@ -32,16 +102,8 @@ export function formatLocationLabel(
   parts: AddressComponent[] | undefined,
   fallback: string,
 ): string {
-  const list = parts ?? [];
-  const area =
-    component(list, 'sublocality_level_1') ||
-    component(list, 'neighborhood') ||
-    component(list, 'sublocality') ||
-    component(list, 'sublocality_level_2');
-  const city =
-    component(list, 'locality') ||
-    component(list, 'administrative_area_level_2') ||
-    component(list, 'postal_town');
+  const area = placeArea(parts);
+  const city = placeCity(parts);
   if (area && city && area.toLowerCase() !== city.toLowerCase()) {
     return `${area}, ${city}`;
   }
@@ -86,6 +148,8 @@ export type NewPlaceDetails = {
   displayName?: { text?: string };
   formattedAddress?: string;
   location?: { latitude?: number; longitude?: number };
+  types?: string[];
+  primaryType?: string;
   addressComponents?: Array<{
     longText?: string;
     shortText?: string;
@@ -124,6 +188,8 @@ export function mapNewPlaceDetails(body: NewPlaceDetails): MappedPlace | null {
     place_id: placeIdFromNew(body.id),
     name: body.displayName?.text,
     formatted_address: body.formattedAddress,
+    types: body.types,
+    primaryType: body.primaryType,
     address_components: (body.addressComponents ?? []).map((part) => ({
       long_name: part.longText,
       short_name: part.shortText,
@@ -142,6 +208,8 @@ export function mapPlaceDetails(body: {
   place_id?: string;
   name?: string;
   formatted_address?: string;
+  types?: string[];
+  primaryType?: string;
   address_components?: AddressComponent[];
   geometry?: { location?: { lat?: number; lng?: number } };
 }): MappedPlace | null {
@@ -152,6 +220,9 @@ export function mapPlaceDetails(body: {
   const address = (body.formatted_address ?? '').trim();
   const label = formatLocationLabel(body.address_components, name || address);
   if (!label) return null;
+  const city = placeCity(body.address_components);
+  const area = placeArea(body.address_components);
+  const types = (body.types ?? []).map((type) => type.trim()).filter(Boolean);
   return {
     id: (body.place_id ?? '').trim(),
     primaryText: name || label,
@@ -159,5 +230,16 @@ export function mapPlaceDetails(body: {
     label,
     lat,
     lng,
+    ...(city ? { city } : {}),
+    ...(area ? { area } : {}),
+    ...(types.length ? { types } : {}),
+    isCity: isCityPlace({
+      types,
+      primaryType: body.primaryType,
+      city,
+      area,
+      label,
+      name,
+    }),
   };
 }

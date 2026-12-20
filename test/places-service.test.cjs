@@ -113,6 +113,8 @@ test('details uses Places API (New) coordinates', async () => {
           displayName: { text: 'Lahore' },
           formattedAddress: 'Lahore, Punjab, Pakistan',
           location: { latitude: 31.52, longitude: 74.35 },
+          types: ['locality', 'political'],
+          primaryType: 'locality',
           addressComponents: [{ longText: 'Lahore', types: ['locality'] }],
         }),
       };
@@ -122,4 +124,6 @@ test('details uses Places API (New) coordinates', async () => {
   assert.equal(place.label, 'Lahore');
   assert.equal(place.lat, 31.52);
   assert.equal(place.lng, 74.35);
+  assert.equal(place.city, 'Lahore');
+  assert.equal(place.isCity, true);
 });

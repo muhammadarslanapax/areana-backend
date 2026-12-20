@@ -8,6 +8,7 @@ import { PlansService } from '../plans/plans.service';
 import {
   VENUE_LIST_SORTS,
   listingBox,
+  listingCity,
   listingSports,
   splitCsv,
   withinBudget,
@@ -183,7 +184,8 @@ export class VenuesService {
 
   // Public listing — only approved venues are visible to players.
   async list(query: QueryVenuesDto) {
-    const { q, city, sport, surface, sort, lat, lng, minPrice, maxPrice, radiusKm } = query;
+    const { q, sport, surface, sort, lat, lng, minPrice, maxPrice, radiusKm } = query;
+    const city = listingCity(query.city);
     const box = listingBox({
       minLat: query.minLat,
       maxLat: query.maxLat,
@@ -222,6 +224,9 @@ export class VenuesService {
     if (radiusKm != null && (lat === undefined || lng === undefined)) {
       throw new BadRequestException('radiusKm needs lat and lng');
     }
+    // A city filter is the geographic constraint. A leftover radius around
+    // a city pin would hide venues that belong to that city.
+    const radiusKmFilter = city ? undefined : radiusKm;
     // A suspended owner's venues are paused: hidden from players and
     // unbookable until the owner is reactivated (no state to unwind —
     // the owner's status is the single switch).
@@ -267,7 +272,7 @@ export class VenuesService {
     const priceWindow = minPrice != null || maxPrice != null;
     // fromPrice is computed, so a budget filter pages in memory with
     // the same cap as price sort. Totals below use the filtered length.
-    const radiusFilter = radiusKm != null;
+    const radiusFilter = radiusKmFilter != null;
     const memorySort = priceSort || distanceSort || priceWindow || radiusFilter;
     const orderBy: Prisma.VenueOrderByWithRelationInput =
       sort === 'name'
@@ -414,7 +419,7 @@ export class VenuesService {
     const rows = shaped.filter(
       (row: { fromPrice: number | null; distanceKm: number | null }) =>
         withinBudget(row.fromPrice, minPrice, maxPrice) &&
-        withinRadius(row.distanceKm, radiusKm),
+        withinRadius(row.distanceKm, radiusKmFilter),
     );
     const memoryPaged = priceSort || distanceSort || priceWindow || radiusFilter;
     const rankedTotal = memoryPaged ? rows.length : total;

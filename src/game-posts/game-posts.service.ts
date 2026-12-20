@@ -18,6 +18,7 @@ import {
   startOfToday,
 } from '../common/date.util';
 import { CreateGamePostDto, GamePostQueryDto, UpdateGamePostDto } from './dto';
+import { listingCity } from '../venues/venue-list-query';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlansService } from '../plans/plans.service';
 
@@ -183,7 +184,8 @@ export class GamePostsService {
     const where: Prisma.GamePostWhereInput = { status };
     const and: Prisma.GamePostWhereInput[] = [this.venueVisibleWhere()];
     if (query.sport) where.sport = { equals: query.sport, mode: 'insensitive' };
-    if (query.city) where.city = { equals: query.city, mode: 'insensitive' };
+    const city = listingCity(query.city);
+    if (city) where.city = { equals: city, mode: 'insensitive' };
     // Date filter: future days wholesale; for today, only games that
     // haven't started yet (a 6pm game shouldn't list as open at 9pm).
     // Round 5, P5-S46: yesterday's SPILL posts count too — a Friday

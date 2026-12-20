@@ -3,7 +3,11 @@ import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class QueryVenuesDto {
-  @ApiPropertyOptional({ example: 'Lahore' })
+  @ApiPropertyOptional({
+    example: 'Lahore',
+    description:
+      'Exact city match, case-insensitive. When set, this is the geographic filter and radiusKm is ignored.',
+  })
   @IsOptional()
   @IsString()
   city?: string;

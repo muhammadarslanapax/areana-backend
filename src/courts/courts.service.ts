@@ -5,6 +5,7 @@ import { addMonths, startOfToday } from '../common/date.util';
 import { offsetPageFromDb, pageLimit } from '../common/pagination';
 import { haversineKm, roundKm } from '../common/distance';
 import { QueryCourtsDto } from './dto';
+import { listingCity } from '../venues/venue-list-query';
 
 export interface DayWindow {
   startMinutes: number;
@@ -476,7 +477,8 @@ export class CourtsService {
    * venues until 00:30).
    */
   async list(query: QueryCourtsDto) {
-    const { q, city, sport, surface, sort, lat, lng } = query;
+    const { q, sport, surface, sort, lat, lng } = query;
+    const city = listingCity(query.city);
     if (sort !== undefined && !['price_asc', 'price_desc', 'distance', 'name'].includes(sort)) {
       throw new BadRequestException(
         `Unknown sort: ${sort} — expected price_asc, price_desc, distance, or name`,
