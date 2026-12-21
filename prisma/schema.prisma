@@ -723,19 +723,28 @@ model VenueSuggestion {
 /// Player support request. Status is changed by an admin.
 model SupportTicket {
   id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null for guest contact-form tickets.
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// booking | payment | venue | account | other
   type          String
   description   String
   attachmentUrl String?
   /// open | in_progress | resolved | closed
   status        String   @default("open")
+  /// Guest / contact-form fields. Player tickets keep using the linked user.
+  contactName   String?
+  contactEmail  String?
+  contactPhone  String?
+  subject       String?
+  /// player_app | player_web | venue_web
+  source        String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@index([userId, createdAt])
   @@index([status])
+  @@index([contactEmail])
 }
 
 model AuditLog {
