@@ -20,6 +20,11 @@ export class QueryCourtsDto extends OffsetQueryDto {
   @IsString()
   city?: string;
 
+  @ApiPropertyOptional({ example: 'Model Town' })
+  @IsOptional()
+  @IsString()
+  area?: string;
+
   @ApiPropertyOptional({ example: 'Football' })
   @IsOptional()
   @IsString()

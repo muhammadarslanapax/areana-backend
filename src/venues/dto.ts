@@ -12,6 +12,14 @@ export class QueryVenuesDto {
   @IsString()
   city?: string;
 
+  @ApiPropertyOptional({
+    example: 'Model Town',
+    description: 'Area / locality match against the venue address, case-insensitive.',
+  })
+  @IsOptional()
+  @IsString()
+  area?: string;
+
   @ApiPropertyOptional({ example: 'Football' })
   @IsOptional()
   @IsString()

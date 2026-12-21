@@ -4,6 +4,8 @@ const {
   DEFAULT_VENUE_TYPE,
   listingBox,
   listingCity,
+  listingArea,
+  areasFromAddress,
   listingSport,
   listingSports,
   splitCsv,
@@ -62,6 +64,16 @@ test('city filter trims blanks and a trailing country suffix', () => {
   assert.equal(listingCity(' Lahore '), 'Lahore');
   assert.equal(listingCity('Lahore, Pakistan'), 'Lahore');
   assert.equal(listingCity('Haroonabad'), 'Haroonabad');
+});
+
+test('area filter trims blanks and address localities skip the city', () => {
+  assert.equal(listingArea(undefined), undefined);
+  assert.equal(listingArea('  Model Town  '), 'Model Town');
+  assert.deepEqual(
+    areasFromAddress('Main Head 7R road, infront of model avenue', 'Haroonabad'),
+    ['Main Head 7R road', 'infront of model avenue'],
+  );
+  assert.deepEqual(areasFromAddress('DHA Phase 5, Lahore', 'Lahore'), ['DHA Phase 5']);
 });
 
 test('budget keeps rates inside the window and drops venues with no rate', () => {

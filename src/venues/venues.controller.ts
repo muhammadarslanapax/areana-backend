@@ -24,6 +24,13 @@ export class VenuesController {
     return wrapList(await this.venues.cities());
   }
 
+  /** Distinct areas from approved venue addresses. Optional `city` scopes the list. */
+  @Public()
+  @Get('areas')
+  async areas(@Query('city') city?: string) {
+    return wrapList(await this.venues.areas(city));
+  }
+
   /** Distinct court surfaces across approved venues (for filter dropdowns). */
   @Public()
   @Get('surfaces')

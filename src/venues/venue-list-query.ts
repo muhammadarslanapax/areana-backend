@@ -38,6 +38,31 @@ export function listingCity(city?: string): string | undefined {
   return value || undefined;
 }
 
+/** Area filter: trim and ignore blanks. */
+export function listingArea(area?: string): string | undefined {
+  const value = (area ?? '').trim();
+  return value || undefined;
+}
+
+/**
+ * Locality labels pulled from a venue address. Comma-separated parts
+ * that are not the city itself become area options for Explore.
+ */
+export function areasFromAddress(address: string, city: string): string[] {
+  const cityKey = city.trim().toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of (address ?? '').split(',')) {
+    const name = part.trim().replace(/\s+/g, ' ');
+    if (name.length < 3 || name.length > 48) continue;
+    const key = name.toLowerCase();
+    if (key === cityKey || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
 /** Comma-separated names, trimmed, de-duplicated, capped. */
 export function splitCsv(raw?: string, max = 12): string[] {
   if (!raw) return [];

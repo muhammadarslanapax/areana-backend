@@ -9,8 +9,10 @@ import {
   VENUE_LIST_SORTS,
   listingBox,
   listingCity,
+  listingArea,
   listingSports,
   splitCsv,
+  areasFromAddress,
   withinBudget,
   withinRadius,
 } from './venue-list-query';
@@ -186,6 +188,7 @@ export class VenuesService {
   async list(query: QueryVenuesDto) {
     const { q, sport, surface, sort, lat, lng, minPrice, maxPrice, radiusKm } = query;
     const city = listingCity(query.city);
+    const area = listingArea(query.area);
     const box = listingBox({
       minLat: query.minLat,
       maxLat: query.maxLat,
@@ -238,6 +241,7 @@ export class VenuesService {
       owner: { status: UserStatus.active },
     };
     if (city) where.city = { equals: city, mode: 'insensitive' };
+    if (area) where.address = { contains: area, mode: 'insensitive' };
     if (box) {
       where.lat = { gte: box.minLat, lte: box.maxLat };
       where.lng = { gte: box.minLng, lte: box.maxLng };
@@ -261,6 +265,7 @@ export class VenuesService {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
         { address: { contains: q, mode: 'insensitive' } },
+        { city: { contains: q, mode: 'insensitive' } },
       ];
     }
 
@@ -515,6 +520,27 @@ export class VenuesService {
       cities.add(v.city);
     }
     return [...cities].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** Distinct address localities, optionally scoped to one city. */
+  async areas(cityRaw?: string): Promise<string[]> {
+    const city = listingCity(cityRaw);
+    const rows = await this.prisma.venue.findMany({
+      where: {
+        status: VenueStatus.approved,
+        archivedAt: null,
+        billingPaused: false,
+        moderationStatus: 'none',
+        owner: { status: UserStatus.active },
+        ...(city ? { city: { equals: city, mode: 'insensitive' as const } } : {}),
+      },
+      select: { address: true, city: true },
+    });
+    const areas = new Set<string>();
+    for (const row of rows) {
+      for (const area of areasFromAddress(row.address, row.city)) areas.add(area);
+    }
+    return [...areas].sort((a, b) => a.localeCompare(b));
   }
 
   async getById(id: string) {

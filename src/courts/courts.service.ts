@@ -5,7 +5,7 @@ import { addMonths, startOfToday } from '../common/date.util';
 import { offsetPageFromDb, pageLimit } from '../common/pagination';
 import { haversineKm, roundKm } from '../common/distance';
 import { QueryCourtsDto } from './dto';
-import { listingCity } from '../venues/venue-list-query';
+import { listingArea, listingCity } from '../venues/venue-list-query';
 
 export interface DayWindow {
   startMinutes: number;
@@ -479,6 +479,7 @@ export class CourtsService {
   async list(query: QueryCourtsDto) {
     const { q, sport, surface, sort, lat, lng } = query;
     const city = listingCity(query.city);
+    const area = listingArea(query.area);
     if (sort !== undefined && !['price_asc', 'price_desc', 'distance', 'name'].includes(sort)) {
       throw new BadRequestException(
         `Unknown sort: ${sort} — expected price_asc, price_desc, distance, or name`,
@@ -496,6 +497,7 @@ export class CourtsService {
 
     const venueFilter: Prisma.VenueWhereInput = { ...this.venuePredicate() };
     if (city) venueFilter.city = { equals: city, mode: 'insensitive' };
+    if (area) venueFilter.address = { contains: area, mode: 'insensitive' };
     const where: Prisma.CourtWhereInput = {
       isActive: true,
       status: 'approved',
@@ -507,6 +509,8 @@ export class CourtsService {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
         { venue: { name: { contains: q, mode: 'insensitive' } } },
+        { venue: { address: { contains: q, mode: 'insensitive' } } },
+        { venue: { city: { contains: q, mode: 'insensitive' } } },
       ];
     }
 
