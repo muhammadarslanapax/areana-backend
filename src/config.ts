@@ -16,6 +16,8 @@ const GOOGLE_ANDROID_CLIENT_ID =
 const GOOGLE_IOS_CLIENT_ID =
   '404837736422-nhs8s9781o6e9m8151inncnhuqpgs9is.apps.googleusercontent.com';
 const DEFAULT_GOOGLE_CLIENT_IDS = `${GOOGLE_ANDROID_CLIENT_ID},${GOOGLE_IOS_CLIENT_ID}`;
+const DEFAULT_APPLE_CLIENT_IDS =
+  'com.zorixsolutions.arana,com.zorixsolutions.arana.dev,pk.sportivo.web';
 
 export const validationSchema = Joi.object({
   PORT: Joi.number().default(3000),
@@ -121,7 +123,7 @@ export default () => ({
   ),
   appleClientIds: csvIds(
     process.env.APPLE_CLIENT_IDS,
-    'com.zorixsolutions.arana,com.zorixsolutions.arana.dev',
+    DEFAULT_APPLE_CLIENT_IDS,
   ),
 });
 
