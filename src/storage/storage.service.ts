@@ -24,6 +24,9 @@ export class StorageService {
   private async processImage(
     file: Express.Multer.File,
   ): Promise<{ buffer: Buffer; ext: 'jpg' | 'webp'; contentType: string; blurhash: string; width: number; height: number }> {
+    if (!file?.buffer) {
+      throw new BadRequestException('No image file uploaded');
+    }
     if (!ALLOWED_MIME.has(file.mimetype)) {
       throw new BadRequestException('Only JPEG/PNG/WebP images are allowed');
     }
@@ -128,6 +131,15 @@ export class StorageService {
   ): Promise<{ url: string; blurhash: string; width: number; height: number }> {
     const processed = await this.processImage(file);
     const key = `banners/${randomBytes(8).toString('hex')}.${processed.ext}`;
+    const url = await this.storeProcessed(key, processed);
+    return { url, blurhash: processed.blurhash, width: processed.width, height: processed.height };
+  }
+
+  async saveBlogImage(
+    file: Express.Multer.File,
+  ): Promise<{ url: string; blurhash: string; width: number; height: number }> {
+    const processed = await this.processImage(file);
+    const key = `blog/${randomBytes(8).toString('hex')}.${processed.ext}`;
     const url = await this.storeProcessed(key, processed);
     return { url, blurhash: processed.blurhash, width: processed.width, height: processed.height };
   }

@@ -57,7 +57,8 @@
     "test:auth": "node --require ts-node/register/transpile-only --test test/auth-otp.test.cjs test/auth-social.test.cjs",
     "test:chat": "node --require ts-node/register/transpile-only --test test/conversations.test.cjs test/booking-notice.test.cjs",
     "test:places": "node --require ts-node/register/transpile-only --test test/places-query.test.cjs test/places-service.test.cjs",
-    "test:shop": "node --require ts-node/register/transpile-only --test test/shop-policy.test.cjs"
+    "test:shop": "node --require ts-node/register/transpile-only --test test/shop-policy.test.cjs",
+    "test:blog": "node --require ts-node/register/transpile-only --test test/blog-policy.test.cjs"
   },
   "version": "1.0.0"
 }

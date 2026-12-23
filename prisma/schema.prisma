@@ -122,6 +122,7 @@ model User {
   shopPaymentsRecorded ShopPayment[]   @relation("ShopPaymentRecordedBy")
   shopCart            ShopCart?
   shopOrders          ShopOrder[]      @relation("ShopOrderBuyer")
+  blogPosts           BlogPost[]       @relation("BlogAuthor")
 
 }
 
@@ -1177,4 +1178,32 @@ model ShopOrderItem {
   name      String
   unitPrice Int
   qty       Int
+}
+
+// ---------------------------------------------------------------------------
+// Player blog. Super admin writes posts in the panel; published posts
+// appear on sportivo.pk/blog next to the built-in guides.
+// ---------------------------------------------------------------------------
+enum BlogPostStatus {
+  draft
+  published
+}
+
+model BlogPost {
+  id             String         @id @default(cuid())
+  slug           String         @unique
+  title          String
+  excerpt        String         @default("")
+  contentHtml    String
+  coverUrl       String?
+  seoTitle       String?
+  seoDescription String?
+  status         BlogPostStatus @default(draft)
+  publishedAt    DateTime?
+  authorId       String?
+  author         User?          @relation("BlogAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([status, publishedAt])
 }
