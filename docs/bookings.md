@@ -1,8 +1,9 @@
 # Bookings
 
-The heart of Areana. Player bookings of an available slot are
-`confirmed` immediately — no arena approval. Unanswered leftover
-`pending` rows still auto-expire.
+The heart of Areana. Player bookings follow the venue `autoAccept`
+flag: on → `confirmed` immediately; off → `pending` until the owner
+accepts. Walk-ins are always confirmed. Unanswered `pending` rows
+still auto-expire.
 
 ## Lifecycle
 
@@ -45,11 +46,14 @@ Validation layers, in order:
 4. **Overlap check across the full range** (`slotCount` slots) against
    `pending`/`confirmed` bookings and slot blocks.
 5. Promo validated (active, in window, usage limits) → discount applied.
-6. `@@unique(courtId, date, startMinutes)` as the final backstop under races.
+6. Partial unique `(courtId, date, startMinutes)` on `pending`/`confirmed`
+   rows as the final backstop under races. Cancelled history does not
+   occupy the slot, so the same start can be booked again.
 
-On success the booking is `confirmed`. The player gets a confirmation
-email (venue, location, time, booking code) plus inbox/push; the arena
-owner gets a confirmed-booking notice.
+On success the booking is `confirmed` when the venue auto-accepts,
+otherwise `pending`. Confirmed bookings send the player a confirmation
+email plus inbox/push and a confirmed-booking notice to the owner.
+Pending bookings notify the owner that a request needs approval.
 `totalPrice` = `pricePerHour × hours − discount`. Each slot is priced by
 the price window covering its start (else base) and the result is
 snapshotted onto the booking — later rate changes never alter it.
@@ -76,7 +80,8 @@ Preview a promo before booking: `{ promo, discount }`. Same rules as checkout.
   "created": [ {booking}, ... ],
   "skipped": [ { "date": "2026-11-07", "reason": "Slot overlaps an existing booking" } ] }
 ```
-Each occurrence is its own `pending` booking sharing a `recurrenceId`. The
+Each occurrence follows the venue `autoAccept` flag (pending when the
+owner must approve) and shares a `recurrenceId`. The
 arena approves the whole series in one action
 (`POST /owner/bookings/recurring/:recurrenceId/accept`); conflicts are
 re-checked at accept time and reported per booking.

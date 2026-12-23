@@ -159,6 +159,12 @@ export class AdminController {
     return this.admin.resetStrikes(u.id, id);
   }
 
+  @ApiTags('admin · users')
+  @Delete('users/:id')
+  deleteUser(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.admin.deleteUser(u.id, id);
+  }
+
   @ApiTags('admin · approvals')
   @Get('owners/pending')
   pendingOwners(@Query('cursor') cursor?: string) {
@@ -243,6 +249,12 @@ export class AdminController {
   @Patch('venues/:id/staff-roles')
   setVenueStaffRoles(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: SetStaffRolesDto) {
     return this.admin.setVenueStaffRoles(u.id, id, dto.roleIds);
+  }
+
+  @ApiTags('admin · venues')
+  @Delete('venues/:id')
+  deleteVenue(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.admin.deleteVenue(u.id, id);
   }
 
   // ------------------------------------------------- venues & onboarding
@@ -811,6 +823,12 @@ export class AdminController {
   @Post('bookings/:id/force-confirm')
   forceConfirmBooking(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.admin.forceConfirmBooking(u.id, id);
+  }
+
+  @ApiTags('admin · booking support')
+  @Delete('bookings/:id')
+  deleteBooking(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.admin.deleteBooking(u.id, id);
   }
 
   // ---------------------------------------------------------------- settings

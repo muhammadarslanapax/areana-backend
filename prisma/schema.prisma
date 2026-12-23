@@ -435,9 +435,13 @@ model Booking {
   promoRedemptions PromoRedemption[]
   conversations    Conversation[]
 
-  @@unique([courtId, date, startMinutes]) // the double-booking guard
+  /// Live double-booking guard is a partial unique index (see migration
+  /// 20261223010000_booking_active_slot_unique): only pending/confirmed
+  /// rows occupy (courtId, date, startMinutes). Cancelled, completed,
+  /// and no-show rows stay as history so the slot can be booked again.
   @@index([userId, date])
   @@index([courtId, date])
+  @@index([courtId, date, startMinutes])
   @@index([recurrenceId])
   @@index([status, date])
 }

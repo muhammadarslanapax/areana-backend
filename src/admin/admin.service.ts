@@ -31,6 +31,7 @@ import { CreateRoleDto, CreateUserDto, UpdateRoleDto } from './dto';
 import type { UpdatePromoDto } from './dto';
 import { CreateBadgeDto, UpdateBadgeDto } from '../badges/dto';
 import { CourtsService, toYmd } from '../courts/courts.service';
+import { isNonStaffRoleName, NON_STAFF_ROLE_NAMES } from '../common/permissions';
 import { SportsService } from '../sports/sports.service';
 
 @Injectable()
@@ -1334,7 +1335,9 @@ export class AdminService {
       });
       // Same default staff-role allowances the owner panel grants:
       // platform arena roles only, never another owner's custom roles.
-      const allowed = await tx.role.findMany({ where: { scope: 'arena', ownerId: null } });
+      const allowed = await tx.role.findMany({
+        where: { scope: 'arena', ownerId: null, name: { notIn: [...NON_STAFF_ROLE_NAMES] } },
+      });
       if (allowed.length > 0) {
         await tx.venueAllowedRole.createMany({
           data: allowed.map((r) => ({ venueId: venue.id, roleId: r.id })),
@@ -3486,7 +3489,7 @@ export class AdminService {
     if (!venue) throw new NotFoundException('Venue not found');
     const roles = await this.prisma.role.findMany({ where: { id: { in: roleIds } } });
     if (roles.length !== roleIds.length) throw new BadRequestException('Unknown role id');
-    if (roles.some((r) => r.scope !== 'arena' || r.name === 'owner')) {
+    if (roles.some((r) => r.scope !== 'arena' || isNonStaffRoleName(r.name))) {
       throw new BadRequestException('Only arena-scope staff roles can be enabled');
     }
     // Platform roles or this arena owner's own roles — never another
@@ -3813,7 +3816,20 @@ export class AdminService {
         take: limit + 1,
       }),
     ]);
-    const items = rows.slice(0, limit);
+    const items = rows.slice(0, limit).map((row) => ({
+      ...row,
+      // Court/booking deletes can SetNull the booking FK. The admin
+      // inbox still needs a venue-shaped object so the page can render.
+      booking: row.booking ?? {
+        id: row.bookingId ?? "",
+        status: "cancelled",
+        date: row.createdAt,
+        startMinutes: 0,
+        endMinutes: 0,
+        totalPrice: 0,
+        venue: { id: "", name: "Removed booking" },
+      },
+    }));
     return {
       items,
       total,
@@ -4327,6 +4343,175 @@ export class AdminService {
       }
     }
     return this.getBooking(id);
+  }
+
+  /** Hard-delete a booking and its history. Open disputes must be resolved first. */
+  async deleteBooking(actorId: string, id: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id },
+      select: { id: true, venueId: true, court: { select: { name: true } } },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    const openDisputed = await this.prisma.dispute.count({
+      where: { bookingId: id, status: 'open' },
+    });
+    if (openDisputed > 0) {
+      throw new ConflictException('This booking has an open dispute — resolve it before deleting');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.bookings.releasePromo(id, tx);
+      await tx.dispute.deleteMany({ where: { bookingId: id } });
+      await tx.booking.delete({ where: { id } });
+    });
+    await this.audit(actorId, 'booking.delete', 'booking', id, booking.court.name);
+    return { id, ok: true };
+  }
+
+  /**
+   * Hard-delete a venue. Live pending/confirmed bookings must be cancelled
+   * first; open disputes must be resolved. History goes with the venue.
+   */
+  async deleteVenue(actorId: string, venueId: string) {
+    const venue = await this.prisma.venue.findUnique({
+      where: { id: venueId },
+      include: { courts: { select: { id: true, photos: true } } },
+    });
+    if (!venue) throw new NotFoundException('Venue not found');
+    const live = await this.prisma.booking.count({
+      where: { venueId, status: { in: [BookingStatus.pending, BookingStatus.confirmed] } },
+    });
+    if (live > 0) {
+      throw new ConflictException(
+        `This arena has ${live} live booking(s) — cancel or complete them first`,
+      );
+    }
+    const openDisputed = await this.prisma.dispute.count({
+      where: { booking: { venueId }, status: 'open' },
+    });
+    if (openDisputed > 0) {
+      throw new ConflictException(
+        'This arena has bookings with open disputes — resolve them before deleting it',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+      await tx.$executeRaw`SET LOCAL statement_timeout = '30s'`;
+      await tx.$queryRaw`SELECT id FROM "Venue" WHERE id = ${venueId} FOR UPDATE`;
+      const liveNow = await tx.booking.count({
+        where: { venueId, status: { in: [BookingStatus.pending, BookingStatus.confirmed] } },
+      });
+      if (liveNow > 0) {
+        throw new ConflictException(
+          `This arena has ${liveNow} live booking(s) — cancel or complete them first`,
+        );
+      }
+      const doomed = await tx.promoRedemption.findMany({
+        where: { booking: { venueId } },
+        select: { bookingId: true },
+        distinct: ['bookingId'],
+      });
+      for (const b of doomed) {
+        if (b.bookingId) await this.bookings.releasePromo(b.bookingId, tx);
+      }
+      await tx.dispute.deleteMany({ where: { booking: { venueId } } });
+      await tx.gamePost.deleteMany({ where: { venueId } });
+      for (;;) {
+        const batch = await tx.booking.findMany({
+          where: { venueId },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+          take: 200,
+        });
+        if (batch.length === 0) break;
+        await tx.booking.deleteMany({ where: { id: { in: batch.map((b) => b.id) } } });
+        if (batch.length < 200) break;
+      }
+      await tx.venue.delete({ where: { id: venueId } });
+    });
+    for (const url of venue.images) {
+      await this.storage.deleteImage(url).catch(() => {});
+    }
+    for (const url of venue.videos) {
+      await this.storage.deleteImage(url).catch(() => {});
+    }
+    for (const court of venue.courts) {
+      for (const entry of this.courtPhotoEntries(court)) {
+        await this.storage.deleteImage(entry.url).catch(() => {});
+      }
+    }
+    await this.audit(actorId, 'venue.delete', 'venue', venueId, venue.name);
+    return { id: venueId, ok: true };
+  }
+
+  /**
+   * Hard-delete a user. Owners must have their venues removed first.
+   * The last active super admin and the caller's own account are refused.
+   */
+  async deleteUser(actorId: string, id: string) {
+    if (id === actorId) {
+      throw new BadRequestException("You can't delete your own account");
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      include: { role: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.role.name === 'super_admin') {
+      const others = await this.prisma.user.count({
+        where: {
+          id: { not: id },
+          status: UserStatus.active,
+          role: { name: 'super_admin' },
+        },
+      });
+      if (others === 0) {
+        throw new BadRequestException("You can't delete the last active super admin");
+      }
+    }
+    const owned = await this.prisma.venue.count({ where: { ownerId: id } });
+    if (owned > 0) {
+      throw new ConflictException(
+        `This owner still has ${owned} venue(s) — delete those arenas first`,
+      );
+    }
+    const live = await this.prisma.booking.count({
+      where: { userId: id, status: { in: [BookingStatus.pending, BookingStatus.confirmed] } },
+    });
+    if (live > 0) {
+      throw new ConflictException(
+        `This user has ${live} live booking(s) — cancel or complete them first`,
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.updateMany({ where: { actorId: id }, data: { actorId: null } });
+      await tx.venueBadge.updateMany({ where: { grantedById: id }, data: { grantedById: null } });
+      await tx.dispute.deleteMany({ where: { raisedById: id } });
+      await tx.dispute.updateMany({ where: { resolvedById: id }, data: { resolvedById: null } });
+      await tx.venueReport.deleteMany({ where: { userId: id } });
+      await tx.venueReport.updateMany({ where: { resolvedById: id }, data: { resolvedById: null } });
+      await tx.referral.deleteMany({ where: { OR: [{ referrerId: id }, { refereeId: id }] } });
+      const posts = await tx.gamePost.findMany({ where: { creatorId: id }, select: { id: true } });
+      if (posts.length > 0) {
+        await tx.gameParticipant.deleteMany({ where: { postId: { in: posts.map((p) => p.id) } } });
+        await tx.gamePost.deleteMany({ where: { creatorId: id } });
+      }
+      await tx.gameParticipant.updateMany({ where: { userId: id }, data: { userId: null } });
+      await tx.gamePost.updateMany({ where: { curatedById: id }, data: { curatedById: null } });
+      const bookings = await tx.booking.findMany({ where: { userId: id }, select: { id: true } });
+      for (const b of bookings) {
+        await this.bookings.releasePromo(b.id, tx);
+        await tx.dispute.deleteMany({ where: { bookingId: b.id } });
+      }
+      if (bookings.length > 0) {
+        await tx.booking.deleteMany({ where: { userId: id } });
+      }
+      await tx.review.deleteMany({ where: { userId: id } });
+      await tx.promoRedemption.deleteMany({ where: { userId: id } });
+      await tx.user.delete({ where: { id } });
+    });
+    if (target.avatarUrl) await this.storage.deleteImage(target.avatarUrl).catch(() => {});
+    await this.audit(actorId, 'user.delete', 'user', id, target.email);
+    return { id, ok: true };
   }
 
   // --------------------------------------------------------------- settings

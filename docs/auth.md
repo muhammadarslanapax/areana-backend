@@ -112,7 +112,8 @@ session list. There is no per-session revoke endpoint; use `logout-all`.
 
 ### `POST /auth/owner/register` — public
 Arena owners self-register; the account starts as `pending` and needs
-super-admin approval before it can log in.
+super-admin approval before it can log in. The API emails the applicant
+and `ADMIN_NOTIFY_EMAIL` (falling back to `ADMIN_EMAIL`).
 ```json
 // request
 { "email": "owner@arena.pk", "password": "secret123", "name": "Ali", "phone": "03001112233" }

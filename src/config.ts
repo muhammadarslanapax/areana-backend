@@ -33,6 +33,7 @@ export const validationSchema = Joi.object({
   MAIL_FROM: Joi.string().default('Areana <no-reply@areana.pk>'),
   ADMIN_EMAIL: Joi.string().email().optional(),
   ADMIN_PASSWORD: Joi.string().optional(),
+  ADMIN_NOTIFY_EMAIL: Joi.string().email().allow('').optional(),
   FCM_ENABLED: Joi.boolean().default(false),
   FCM_SERVICE_ACCOUNT: Joi.string().allow('').optional(),
   STORAGE_DRIVER: Joi.string().valid('local', 's3').default('local'),
@@ -83,6 +84,7 @@ export default () => ({
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter((o) => o.length > 0),
   isProd: isProdLikeEnv(process.env.NODE_ENV),
+  adminNotifyEmail: (process.env.ADMIN_NOTIFY_EMAIL || process.env.ADMIN_EMAIL || '').trim(),
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET as string,
     refreshSecret: process.env.JWT_REFRESH_SECRET as string,

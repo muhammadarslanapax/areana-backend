@@ -31,6 +31,8 @@ export interface CreateBookingInput extends CreateBookingDto {
   skipMaxAdvance?: boolean;
   /** Recurring fan-out sends one inbox+FCM summary instead of N copies. */
   skipNotify?: boolean;
+  /** Walk-ins skip owner approval even when the venue autoAccept is off. */
+  confirmImmediately?: boolean;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -58,7 +60,7 @@ export class BookingsService {
    *  1. Court active + venue approved.
    *  2. Slot aligned to grid, within hours, within venue booking window.
    *  3. Overlap check across the FULL range (multi-slot) against pending/confirmed.
-   *  4. @@unique(courtId, date, startMinutes) as the final backstop.
+   *  4. Partial unique (courtId, date, startMinutes) WHERE pending/confirmed.
    */
   async create(input: CreateBookingInput) {
     const court = await this.courts.getActiveCourt(input.courtId);
@@ -175,12 +177,12 @@ export class BookingsService {
       // the notice horizon committing after the boundary, or a
       // next-minute slot committing after its start). Walk-ins keep
       // their skip; recurring series keep the max-advance exemption.
+      const txVenue = await tx.venue.findUnique({
+        where: { id: court.venueId },
+        select: { minAdvanceMinutes: true, maxAdvanceDays: true, autoAccept: true },
+      });
+      if (!txVenue) throw new NotFoundException('Venue not found');
       if (!input.skipWindowCheck) {
-        const txVenue = await tx.venue.findUnique({
-          where: { id: court.venueId },
-          select: { minAdvanceMinutes: true, maxAdvanceDays: true },
-        });
-        if (!txVenue) throw new NotFoundException('Venue not found');
         this.validateWindow(
           { ...court, venue: txVenue },
           date,
@@ -248,8 +250,13 @@ export class BookingsService {
           totalPrice: Math.max(0, gross - discount),
           discountAmount: discount,
           promoCodeId: promo?.id,
-          // Available slots confirm immediately — no owner approval.
-          status: BookingStatus.confirmed,
+          // Walk-ins and autoAccept venues confirm immediately. Otherwise
+          // the booking stays pending until the owner accepts it; the
+          // slot is still held by the overlap check + partial unique.
+          status:
+            input.confirmImmediately || txVenue.autoAccept
+              ? BookingStatus.confirmed
+              : BookingStatus.pending,
           shareCode,
           checkInCode,
           recurrenceId: input.recurrenceId,
@@ -293,6 +300,12 @@ export class BookingsService {
           e.code === 'P2002' &&
           targets.some((t) => t === 'shareCode' || t === 'checkInCode');
         if (attempt < 2 && isCodeCollision) continue;
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          // Remaining unique keys on Booking are the live-slot guard
+          // (full or partial). Map every leftover P2002 to 409 so a
+          // cancelled-slot rebook never surfaces as a 500.
+          throw new ConflictException('Slot overlaps an existing booking');
+        }
         throw e;
       }
     }

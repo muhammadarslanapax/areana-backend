@@ -55,3 +55,10 @@ export const PERMISSION_LIST = Object.entries(PERMISSIONS).map(([key, descriptio
   key,
   description,
 }));
+
+/** System roles that are accounts, never arena team assignments. */
+export const NON_STAFF_ROLE_NAMES = ['owner', 'player'] as const;
+
+export function isNonStaffRoleName(name: string | null | undefined): boolean {
+  return name === 'owner' || name === 'player';
+}

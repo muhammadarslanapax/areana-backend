@@ -147,6 +147,9 @@ public `GET /banners`.
 `GET /admin/bookings/:id` (full detail),
 `POST /admin/bookings/:id/cancel`, `POST /admin/bookings/:id/force-confirm`
 — support tools for when the arena can't act.
+`DELETE /admin/bookings/:id`, `DELETE /admin/venues/:id`, `DELETE /admin/users/:id`
+hard-delete test or unwanted records. Live bookings and open disputes
+must be cleared first; owners must have their venues deleted first.
 
 ## Settings
 

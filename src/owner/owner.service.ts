@@ -18,7 +18,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { isSameDay, minutesSinceMidnight, parseDateOnly, startOfToday } from '../common/date.util';
 import { CourtsService, toYmd } from '../courts/courts.service';
 import { PlansService } from '../plans/plans.service';
-import { ARENA_ROLE_PERMISSIONS } from '../common/permissions';
+import { ARENA_ROLE_PERMISSIONS, isNonStaffRoleName, NON_STAFF_ROLE_NAMES } from '../common/permissions';
 import type { CreateMyPromoDto, CreateMyRoleDto, UpdateMyPromoDto, UpdateMyRoleDto } from './dto';
 import {
   assertBookingWindow,
@@ -270,7 +270,7 @@ export class OwnerService {
     // roles belong to their own owner — attaching them here would let
     // one owner's role silently govern another owner's venue.
     const allowed = await this.prisma.role.findMany({
-      where: { scope: 'arena', ownerId: null },
+      where: { scope: 'arena', ownerId: null, name: { notIn: [...NON_STAFF_ROLE_NAMES] } },
     });
     if (allowed.length > 0) {
       await this.prisma.venueAllowedRole.createMany({
@@ -1909,6 +1909,7 @@ export class OwnerService {
       slotCount: dto.slotCount ?? 1,
       guestName: dto.guestName,
       skipWindowCheck: true, // the guest is physically at the venue
+      confirmImmediately: true, // walk-ins skip owner approval
     });
     // Walk-ins skip approval — confirmed immediately. The checked-in
     // stamp applies ONLY when the slot is today: a walk-in entered for
@@ -2618,6 +2619,7 @@ export class OwnerService {
         venueId,
         role: {
           isActive: true,
+          name: { notIn: [...NON_STAFF_ROLE_NAMES] },
           OR: [{ ownerId: null }, { ownerId: venue.ownerId }],
         },
       },
@@ -2633,7 +2635,7 @@ export class OwnerService {
       const seen = new Set(roles.map((r) => r.id));
       for (const r of own) if (!seen.has(r.id)) roles.push(r);
     }
-    return roles;
+    return roles.filter((r) => !isNonStaffRoleName(r.name));
   }
 
   async staffList(user: AuthUser, venueId: string) {
@@ -2665,7 +2667,7 @@ export class OwnerService {
     });
     const systemById = new Map<string, (typeof allowed)[number]['role']>();
     for (const row of allowed) {
-      if (row.role.ownerId === null && row.role.scope === 'arena') {
+      if (row.role.ownerId === null && row.role.scope === 'arena' && !isNonStaffRoleName(row.role.name)) {
         systemById.set(row.role.id, row.role);
       }
     }
@@ -3140,7 +3142,7 @@ export class OwnerService {
       });
     }
     if (!staffRole) throw new ForbiddenException('This role is not enabled for your arena');
-    if (staffRole.scope !== 'arena' || staffRole.name === 'owner') {
+    if (staffRole.scope !== 'arena' || isNonStaffRoleName(staffRole.name)) {
       throw new ForbiddenException('Cannot assign this role to team members');
     }
     const email = dto.email.toLowerCase().trim();

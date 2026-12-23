@@ -37,7 +37,7 @@ See the [Free Tier EC2 and RDS deployment plan](docs/aws-deployment-plan.md) for
 | Who | How |
 |---|---|
 | Players (player web app; Flutter app planned) | Passwordless: `POST /auth/request-otp` → 6-digit code by email → `POST /auth/verify-otp` (first verify with `name` + `phone` + `city` = signup; optional `referralCode`) |
-| Owners (web) | `POST /auth/owner/register` (needs super-admin approval) → `POST /auth/staff/login` |
+| Owners (web) | `POST /auth/owner/register` (needs super-admin approval; emails the applicant and `ADMIN_NOTIFY_EMAIL`) → `POST /auth/staff/login` |
 | Staff / super admin (web) | `POST /auth/staff/login` (email + password) |
 
 JWT access (15 min) + refresh (7 days). **Roles are data-driven**: the `roles` table holds
@@ -118,9 +118,9 @@ src/
 ## Design notes
 
 - **Availability is computed, never stored**: slots = court hours ÷ slot length − bookings − owner blocks − past slots − booking-window rules.
-- **No double booking**: overlap check across the full multi-slot range + `@@unique(courtId, date, startMinutes)` backstop → clean `409 Conflict`, safe under concurrency.
+- **No double booking**: overlap check across the full multi-slot range + partial unique `(courtId, date, startMinutes)` on live pending/confirmed rows → clean `409 Conflict`, safe under concurrency. Cancelled slots can be booked again.
 - **Time**: `DATE` + minutes-since-midnight ints, server `TZ=Asia/Karachi`. No timezone math on clients.
-- **Approval flow**: booking starts `pending` (holds the slot) → owner accepts/rejects → auto-expires after `pendingExpiryHours` (setting, default 2). Per-venue `autoAccept` toggle. Walk-ins are confirmed instantly.
+- **Approval flow**: if the venue `autoAccept` flag is off, a player booking starts `pending` (holds the slot) → owner accepts/rejects → auto-expires after `pendingExpiryHours` (setting, default 2). If `autoAccept` is on, the booking confirms immediately. Walk-ins are confirmed instantly.
 - **Staff governance**: super admin designs arena-scope roles and sets `venue_allowed_roles` per arena; owners create team logins only from those roles.
 - **Background jobs**: `@nestjs/schedule` crons — expire pendings (15m), reminders (30m), nightly auto-complete + referral rewards + badge recompute.
 - **Phase 2**: `payments/` module placeholder — Easypaisa/JazzCash go there.

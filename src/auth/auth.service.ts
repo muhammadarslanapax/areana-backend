@@ -765,7 +765,41 @@ export class AuthService {
         status: UserStatus.pending,
       },
     });
+    void this.notifyOwnerApplication(user.name ?? dto.name, user.email, dto.phone).catch((e) => {
+      this.logger.warn(`Owner application email failed: ${(e as Error).message}`);
+    });
     return { message: 'Owner account created. Waiting for admin approval.', userId: user.id };
+  }
+
+  private async notifyOwnerApplication(name: string, email: string, phone?: string) {
+    const applicant = (name ?? '').trim() || 'there';
+    await this.mail.sendMail(
+      email,
+      'We got your Sportivo application',
+      [
+        `Thank you, ${applicant}!`,
+        '',
+        'Your owner account has been created and is waiting for approval.',
+        'We approve new accounts within one working day. We will email you here as soon as it is done.',
+      ].join('\n'),
+    );
+    const admin = this.config.get<string>('adminNotifyEmail');
+    if (!admin) {
+      this.logger.warn('ADMIN_NOTIFY_EMAIL/ADMIN_EMAIL unset — admin was not emailed about a new owner application');
+      return;
+    }
+    await this.mail.sendMail(
+      admin,
+      `New arena owner application: ${applicant}`,
+      [
+        'New owner application',
+        '',
+        `Name: ${applicant}`,
+        `Email: ${email}`,
+        `Phone: ${(phone ?? '').trim() || '—'}`,
+        'Open the admin panel, then Approvals, to approve or reject it.',
+      ].join('\n'),
+    );
   }
 
   // --- staff login: owner / staff / super_admin (web panels) ---

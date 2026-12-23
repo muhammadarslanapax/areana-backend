@@ -83,6 +83,7 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-Areana <no-reply@areana.pk>}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
       # Round 5, D5-S42: ADMIN_EMAIL alone seeds nothing (the admin
       # block requires both email and password) — pass the password
       # via secret, and the seed now warns when it is missing.
