@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { IdempotencyInterceptor } from '../common/idempotency/idempotency.interceptor';
 import { OffsetQueryDto, wrapList } from '../common/pagination';
-import { MarkShopPaidDto, ShopPlanDto } from './dto';
+import { MarkShopPaidDto, ProductCategoryDto, ShopPlanDto } from './dto';
 import { ShopsService } from './shops.service';
 
 @ApiTags('admin · shops')
@@ -66,5 +66,29 @@ export class ShopAdminController {
   @Patch('shop-plans/:id')
   updatePlan(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ShopPlanDto) {
     return this.shops.updatePlan(user.id, id, dto);
+  }
+
+  @Get('product-categories')
+  async productCategories() {
+    return wrapList(await this.shops.adminProductCategories());
+  }
+
+  @Post('product-categories')
+  createProductCategory(@CurrentUser() user: AuthUser, @Body() dto: ProductCategoryDto) {
+    return this.shops.createProductCategory(user.id, dto);
+  }
+
+  @Patch('product-categories/:id')
+  updateProductCategory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ProductCategoryDto,
+  ) {
+    return this.shops.updateProductCategory(user.id, id, dto);
+  }
+
+  @Delete('product-categories/:id')
+  deleteProductCategory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.shops.deleteProductCategory(user.id, id);
   }
 }

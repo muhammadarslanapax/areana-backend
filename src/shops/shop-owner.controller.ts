@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_VIDEO_BYTES } from '../storage/video-file';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, RequirePerm } from '../common/auth';
 import { OffsetQueryDto, wrapList } from '../common/pagination';
@@ -77,6 +78,28 @@ export class ShopOwnerController {
   @Delete('categories/:id')
   deleteCategory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.shops.deleteCategory(user, id);
+  }
+
+  @RequirePerm('catalog.manage')
+  @Get('product-categories')
+  catalogCategories() {
+    return this.shops.listCatalogCategories();
+  }
+
+  @RequirePerm('catalog.manage')
+  @Post('products/image')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('image'))
+  productImage(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File) {
+    return this.shops.uploadProductImage(user, file);
+  }
+
+  @RequirePerm('catalog.manage')
+  @Post('products/video')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('video', { limits: { fileSize: MAX_VIDEO_BYTES } }))
+  productVideo(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File) {
+    return this.shops.uploadProductVideo(user, file);
   }
 
   @RequirePerm('catalog.manage')

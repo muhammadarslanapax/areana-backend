@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -11,11 +11,26 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OffsetQueryDto } from '../common/pagination';
-import { INSTRUCTIONS_MAX, QTY_MAX, SEARCH_MAX } from './shop-policy';
+import {
+  BRAND_MAX,
+  INSTRUCTIONS_MAX,
+  PRODUCT_IMAGE_MAX,
+  PRODUCT_LEVELS,
+  PRODUCT_VIDEO_MAX,
+  QTY_MAX,
+  SEARCH_MAX,
+} from './shop-policy';
+
+function toBool({ value }: { value: unknown }) {
+  if (value === true || value === 'true' || value === 1 || value === '1') return true;
+  if (value === false || value === 'false' || value === 0 || value === '0') return false;
+  return value;
+}
 
 const PAY_TYPES = ['cod', 'card_at_shop', 'bank_transfer', 'jazzcash', 'easypaisa', 'other'] as const;
 const LEDGER_METHODS = ['bank', 'raast', 'cash', 'other'] as const;
@@ -100,6 +115,88 @@ export class CategoryDto {
   isActive?: boolean;
 }
 
+export class ProductListQueryDto extends OffsetQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category?: string;
+
+  @ApiPropertyOptional({ enum: PRODUCT_LEVELS })
+  @IsOptional()
+  @IsIn(PRODUCT_LEVELS)
+  level?: (typeof PRODUCT_LEVELS)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(BRAND_MAX)
+  brand?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(toBool)
+  @IsBoolean()
+  inStock?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10_000_000)
+  minPrice?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10_000_000)
+  maxPrice?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(SEARCH_MAX)
+  q?: string;
+
+  @ApiPropertyOptional({ enum: ['newest', 'price-asc', 'price-desc', 'featured'] })
+  @IsOptional()
+  @IsIn(['newest', 'price-asc', 'price-desc', 'featured'])
+  sort?: 'newest' | 'price-asc' | 'price-desc' | 'featured';
+}
+
+export class ProductCategoryDto {
+  @ApiProperty()
+  @IsString()
+  @Length(1, 80)
+  name: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  slug?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  image?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 export class ProductDto {
   @ApiProperty()
   @IsString()
@@ -121,6 +218,15 @@ export class ProductDto {
 
   @ApiPropertyOptional()
   @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10_000_000)
+  compareAtPkr?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -130,14 +236,38 @@ export class ProductDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  categoryId?: string;
+  @MaxLength(BRAND_MAX)
+  brand?: string;
+
+  @ApiPropertyOptional({ enum: PRODUCT_LEVELS })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsIn(PRODUCT_LEVELS)
+  level?: (typeof PRODUCT_LEVELS)[number] | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  catalogCategoryId?: string | null;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(8)
+  @ArrayMaxSize(PRODUCT_IMAGE_MAX)
   @IsString({ each: true })
   images?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_VIDEO_MAX)
+  @IsString({ each: true })
+  videos?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -1089,24 +1089,57 @@ model ShopCategory {
   @@index([shopId])
 }
 
+/// Storefront categories shared by every shop (Rackets, Shoes, …).
+model ProductCategory {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String    @unique
+  image     String?
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+
+  @@index([isActive, sortOrder])
+}
+
+enum ProductLevel {
+  beginner
+  intermediate
+  advanced
+}
+
 model Product {
-  id          String        @id @default(cuid())
-  shopId      String
-  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  categoryId  String?
-  category    ShopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  name        String
-  description String        @default("")
-  pricePkr    Int
-  stock       Int           @default(0)
-  images      String[]      @default([])
-  isActive    Boolean       @default(true)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  cartItems   ShopCartItem[]
-  orderItems  ShopOrderItem[]
+  id                String           @id @default(cuid())
+  shopId            String
+  shop              Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  /// Shop-only grouping. The public catalogue uses catalogCategoryId.
+  categoryId        String?
+  category          ShopCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  catalogCategoryId String?
+  catalogCategory   ProductCategory? @relation(fields: [catalogCategoryId], references: [id], onDelete: SetNull)
+  name              String
+  brand             String           @default("")
+  description       String           @default("")
+  /// Price the buyer pays.
+  pricePkr          Int
+  /// Previous price, shown struck through when it is higher than pricePkr.
+  compareAtPkr      Int?
+  stock             Int              @default(0)
+  images            String[]         @default([])
+  videos            String[]         @default([])
+  level             ProductLevel?
+  isActive          Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  cartItems         ShopCartItem[]
+  orderItems        ShopOrderItem[]
 
   @@index([shopId, isActive])
+  @@index([isActive, catalogCategoryId, createdAt])
+  @@index([isActive, level])
+  @@index([isActive, pricePkr])
 }
 
 model ShopPayMethod {

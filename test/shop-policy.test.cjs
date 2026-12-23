@@ -4,6 +4,7 @@ const {
   approvalFreeUntil,
   checkoutReplay,
   clampSearch,
+  compareAtError,
   cursorIsMalformed,
   nextOrderStatus,
   offsetMeta,
@@ -15,9 +16,11 @@ const {
   searchResetsPage,
   secondTakeFails,
   shopIsPublic,
+  slugifyCategory,
   stockAfterCancel,
   stockAfterComplete,
   stockAfterTake,
+  stockLimitMessage,
 } = require('../src/shops/shop-policy');
 
 const now = new Date('2026-06-01T12:00:00.000Z');
@@ -94,7 +97,14 @@ test('checkout uses the database price, splits by shop, and refuses oversell', (
   assert.equal(planned.groups.length, 2);
   assert.equal(planned.groups[0].subtotal, 200);
   assert.equal(planned.groups[0].lines[0].unitPrice, 100);
-  assert.equal(planCheckout([{ productId: 'a', shopId: 's1', qty: 2, stock: 1, pricePkr: 100, active: true, shopPublic: true }]).ok, false);
+  const oversell = planCheckout([{ productId: 'a', shopId: 's1', qty: 2, stock: 1, pricePkr: 100, active: true, shopPublic: true }]);
+  assert.equal(oversell.ok, false);
+  if (oversell.ok === false) assert.equal(oversell.error, 'Only 1 left');
+  assert.equal(stockLimitMessage(0), 'Out of stock');
+  assert.equal(stockLimitMessage(3), 'Only 3 left');
+  assert.equal(compareAtError(100, 90), 'Old price must be higher than the selling price');
+  assert.equal(compareAtError(100, 140), null);
+  assert.equal(slugifyCategory('Rackets'), 'rackets');
   assert.equal(secondTakeFails(1, 1), false);
   assert.equal(stockAfterTake(1, 1), 0);
   assert.equal(secondTakeFails(0, 1), true);

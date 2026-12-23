@@ -5,8 +5,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
-import { Prisma, ShopOrderStatus, UserStatus } from '@prisma/client';
+import { Prisma, ProductLevel, ShopOrderStatus, UserStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { AuthUser } from '../common/auth';
 import { addMonths } from '../common/date.util';
@@ -18,11 +19,21 @@ import { StorageService } from '../storage/storage.service';
 import {
   approvalFreeUntil,
   clampSearch,
+  cleanBrand,
+  cleanMediaList,
+  compareAtError,
+  DEFAULT_PRODUCT_CATEGORIES,
+  isCategorySlug,
   nextOrderStatus,
   payInstructionsError,
   planCheckout,
+  PRODUCT_IMAGE_MAX,
+  PRODUCT_VIDEO_MAX,
+  publicCompareAt,
   publishBlockers,
   shopIsPublic,
+  slugifyCategory,
+  stockLimitMessage,
   type CheckoutLine,
   type OrderAction,
 } from './shop-policy';
@@ -34,7 +45,9 @@ import type {
   MarkShopPaidDto,
   OrderActionDto,
   PayMethodDto,
+  ProductCategoryDto,
   ProductDto,
+  ProductListQueryDto,
   ShopListQueryDto,
   ShopPlanDto,
   UpdateShopDto,
@@ -52,8 +65,16 @@ function cover(images: string[]): string | null {
 }
 
 @Injectable()
-export class ShopsService {
+export class ShopsService implements OnModuleInit {
   private readonly logger = new Logger(ShopsService.name);
+
+  async onModuleInit() {
+    if ((await this.prisma.productCategory.count()) > 0) return;
+    await this.prisma.productCategory.createMany({
+      data: DEFAULT_PRODUCT_CATEGORIES.map((row) => ({ ...row })),
+      skipDuplicates: true,
+    });
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -182,6 +203,153 @@ export class ShopsService {
     };
   }
 
+  private publicProductWhere(now: Date): Prisma.ProductWhereInput {
+    return { isActive: true, shop: this.publicWhere(now) };
+  }
+
+  private mapPublicProduct(product: {
+    id: string;
+    name: string;
+    brand: string;
+    description: string;
+    pricePkr: number;
+    compareAtPkr: number | null;
+    stock: number;
+    images: string[];
+    videos: string[];
+    level: ProductLevel | null;
+    createdAt: Date;
+    shopId: string;
+    shop: { name: string };
+    category: { id: string; name: string } | null;
+    catalogCategory: { id: string; name: string; slug: string } | null;
+  }) {
+    const categoryName = product.catalogCategory?.name ?? product.category?.name ?? null;
+    const categorySlug =
+      product.catalogCategory?.slug ?? (product.category ? slugifyCategory(product.category.name) : null);
+    return {
+      id: product.id,
+      name: product.name,
+      brand: product.brand.trim() || null,
+      pricePkr: product.pricePkr,
+      compareAtPkr: publicCompareAt(product.pricePkr, product.compareAtPkr),
+      image: cover(product.images),
+      images: product.images,
+      videos: product.videos,
+      level: product.level,
+      categoryId: product.catalogCategory?.id ?? product.category?.id ?? null,
+      categoryName,
+      categorySlug,
+      shopId: product.shopId,
+      shopName: product.shop.name,
+      stock: product.stock,
+      inStock: product.stock > 0,
+      description: product.description,
+      createdAt: product.createdAt.toISOString(),
+      cover: cover(product.images),
+      category: product.catalogCategory
+        ? { id: product.catalogCategory.id, name: product.catalogCategory.name, slug: product.catalogCategory.slug }
+        : product.category,
+    };
+  }
+
+  async listCatalogCategories() {
+    const now = new Date();
+    const rows = await this.prisma.productCategory.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      include: {
+        _count: { select: { products: { where: this.publicProductWhere(now) } } },
+      },
+    });
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        image: row.image,
+        count: row._count.products,
+      })),
+    };
+  }
+
+  async listPublicProducts(query: ProductListQueryDto) {
+    const now = new Date();
+    const page = Math.max(1, query.page ?? 1);
+    const limit = pageLimit(query.limit, 12);
+    const q = clampSearch(query.q);
+    let minPrice = query.minPrice;
+    let maxPrice = query.maxPrice;
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+      [minPrice, maxPrice] = [maxPrice, minPrice];
+    }
+    const category = query.category?.trim().toLowerCase().slice(0, 80);
+    const brand = query.brand?.trim().slice(0, 80);
+    const where: Prisma.ProductWhereInput = {
+      ...this.publicProductWhere(now),
+      ...(category
+        ? {
+            OR: [
+              { catalogCategory: { slug: category, isActive: true } },
+              {
+                catalogCategoryId: null,
+                category: { name: { equals: category.replace(/-/g, ' '), mode: 'insensitive' }, isActive: true },
+              },
+            ],
+          }
+        : {}),
+      ...(query.level ? { level: query.level } : {}),
+      ...(brand ? { brand: { equals: brand, mode: 'insensitive' } } : {}),
+      ...(query.inStock ? { stock: { gt: 0 } } : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? {
+            pricePkr: {
+              ...(minPrice !== undefined ? { gte: minPrice } : {}),
+              ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+            },
+          }
+        : {}),
+      ...(q
+        ? {
+            AND: [
+              {
+                OR: [
+                  { name: { contains: q, mode: 'insensitive' } },
+                  { brand: { contains: q, mode: 'insensitive' } },
+                ],
+              },
+            ],
+          }
+        : {}),
+    };
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+      query.sort === 'price-asc'
+        ? [{ pricePkr: 'asc' }, { id: 'asc' }]
+        : query.sort === 'price-desc'
+          ? [{ pricePkr: 'desc' }, { id: 'desc' }]
+          : [{ createdAt: 'desc' }, { id: 'desc' }];
+    const [total, rows] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        include: {
+          shop: { select: { name: true } },
+          category: { select: { id: true, name: true } },
+          catalogCategory: { select: { id: true, name: true, slug: true } },
+        },
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return offsetPageFromDb(
+      rows.map((row) => this.mapPublicProduct(row)),
+      total,
+      page,
+      limit,
+    );
+  }
+
   async publicProducts(shopId: string, pageRaw?: number, limitRaw?: number, category?: string) {
     await this.loadPublicShop(shopId);
     const page = Math.max(1, pageRaw ?? 1);
@@ -197,13 +365,10 @@ export class ShopsService {
       this.prisma.product.count({ where }),
       this.prisma.product.findMany({
         where,
-        select: {
-          id: true,
-          name: true,
-          pricePkr: true,
-          stock: true,
-          images: true,
+        include: {
+          shop: { select: { name: true } },
           category: { select: { id: true, name: true } },
+          catalogCategory: { select: { id: true, name: true, slug: true } },
         },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
@@ -211,15 +376,7 @@ export class ShopsService {
       }),
     ]);
     return offsetPageFromDb(
-      rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        pricePkr: row.pricePkr,
-        stock: row.stock,
-        cover: cover(row.images),
-        category: row.category,
-        inStock: row.stock > 0,
-      })),
+      rows.map((row) => this.mapPublicProduct(row)),
       total,
       page,
       limit,
@@ -231,6 +388,7 @@ export class ShopsService {
       where: { id },
       include: {
         category: { select: { id: true, name: true } },
+        catalogCategory: { select: { id: true, name: true, slug: true } },
         shop: { include: { owner: { select: { status: true } } } },
       },
     });
@@ -249,18 +407,7 @@ export class ShopsService {
     ) {
       throw new NotFoundException('Product not found');
     }
-    return {
-      id: product.id,
-      shopId: product.shopId,
-      shopName: product.shop.name,
-      name: product.name,
-      description: product.description,
-      pricePkr: product.pricePkr,
-      stock: product.stock,
-      images: product.images,
-      category: product.category,
-      inStock: product.stock > 0,
-    };
+    return this.mapPublicProduct(product);
   }
 
   // ---------------------------------------------------------------- owner
@@ -410,16 +557,23 @@ export class ShopsService {
 
   async createProduct(user: AuthUser, dto: ProductDto) {
     const shop = await this.ownShop(user.id);
-    if (dto.categoryId) await this.requireCategory(shop.id, dto.categoryId);
+    const cats = await this.resolveProductCategories(shop.id, dto, true);
+    const compareError = compareAtError(dto.pricePkr, dto.compareAtPkr);
+    if (compareError) throw new BadRequestException(compareError);
     return this.prisma.product.create({
       data: {
         shopId: shop.id,
         name: dto.name.trim(),
+        brand: cleanBrand(dto.brand),
         description: dto.description?.trim() ?? '',
         pricePkr: dto.pricePkr,
+        compareAtPkr: dto.compareAtPkr ?? null,
         stock: dto.stock ?? 0,
-        categoryId: dto.categoryId,
-        images: (dto.images ?? []).slice(0, 8),
+        categoryId: cats.categoryId,
+        catalogCategoryId: cats.catalogCategoryId,
+        images: cleanMediaList(dto.images, PRODUCT_IMAGE_MAX),
+        videos: cleanMediaList(dto.videos, PRODUCT_VIDEO_MAX),
+        level: dto.level ?? null,
         isActive: dto.isActive ?? true,
       },
     });
@@ -429,24 +583,151 @@ export class ShopsService {
     const shop = await this.ownShop(user.id);
     const row = await this.prisma.product.findFirst({ where: { id, shopId: shop.id } });
     if (!row) throw new NotFoundException('Product not found');
-    if (dto.categoryId) await this.requireCategory(shop.id, dto.categoryId);
+    const cats = await this.resolveProductCategories(shop.id, dto, false);
+    const nextPrice = dto.pricePkr;
+    const nextCompare = dto.compareAtPkr !== undefined ? dto.compareAtPkr : row.compareAtPkr;
+    const compareError = compareAtError(nextPrice, nextCompare);
+    if (compareError) throw new BadRequestException(compareError);
     return this.prisma.product.update({
       where: { id },
       data: {
         name: dto.name.trim(),
         description: dto.description?.trim() ?? row.description,
         pricePkr: dto.pricePkr,
+        ...(dto.brand !== undefined ? { brand: cleanBrand(dto.brand) } : {}),
+        ...(dto.compareAtPkr !== undefined ? { compareAtPkr: dto.compareAtPkr } : {}),
         ...(dto.stock !== undefined ? { stock: dto.stock } : {}),
-        ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
-        ...(dto.images ? { images: dto.images.slice(0, 8) } : {}),
+        ...(cats.categoryId !== undefined ? { categoryId: cats.categoryId } : {}),
+        ...(cats.catalogCategoryId !== undefined ? { catalogCategoryId: cats.catalogCategoryId } : {}),
+        ...(dto.images ? { images: cleanMediaList(dto.images, PRODUCT_IMAGE_MAX) } : {}),
+        ...(dto.videos ? { videos: cleanMediaList(dto.videos, PRODUCT_VIDEO_MAX) } : {}),
+        ...(dto.level !== undefined ? { level: dto.level || null } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
       },
     });
   }
 
+  async uploadProductImage(user: AuthUser, file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose an image');
+    const shop = await this.ownShop(user.id);
+    return this.storage.saveProductImage(shop.id, file);
+  }
+
+  async uploadProductVideo(user: AuthUser, file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Choose a video');
+    const shop = await this.ownShop(user.id);
+    const url = await this.storage.saveProductVideo(shop.id, file);
+    return { url };
+  }
+
   private async requireCategory(shopId: string, categoryId: string) {
     const category = await this.prisma.shopCategory.findFirst({ where: { id: categoryId, shopId } });
     if (!category) throw new BadRequestException('Category is not on this shop');
+  }
+
+  private async requireCatalogCategory(id: string) {
+    const category = await this.prisma.productCategory.findFirst({ where: { id, isActive: true } });
+    if (!category) throw new BadRequestException('Choose a catalogue category');
+    return category;
+  }
+
+  private async resolveProductCategories(
+    shopId: string,
+    dto: ProductDto,
+    creating: boolean,
+  ): Promise<{ categoryId?: string | null; catalogCategoryId?: string | null }> {
+    const out: { categoryId?: string | null; catalogCategoryId?: string | null } = {};
+    if (dto.catalogCategoryId !== undefined) {
+      if (!dto.catalogCategoryId) out.catalogCategoryId = null;
+      else {
+        await this.requireCatalogCategory(dto.catalogCategoryId);
+        out.catalogCategoryId = dto.catalogCategoryId;
+      }
+    }
+    if (dto.categoryId !== undefined) {
+      if (!dto.categoryId) out.categoryId = null;
+      else {
+        const shopCat = await this.prisma.shopCategory.findFirst({
+          where: { id: dto.categoryId, shopId },
+        });
+        if (shopCat) out.categoryId = dto.categoryId;
+        else {
+          await this.requireCatalogCategory(dto.categoryId);
+          out.catalogCategoryId = dto.categoryId;
+        }
+      }
+    } else if (creating) {
+      out.categoryId = null;
+    }
+    return out;
+  }
+
+  async adminProductCategories() {
+    return this.prisma.productCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      include: { _count: { select: { products: true } } },
+    });
+  }
+
+  async createProductCategory(actorId: string, dto: ProductCategoryDto) {
+    const name = dto.name.trim();
+    const slug = (dto.slug?.trim() || slugifyCategory(name)).toLowerCase();
+    if (!isCategorySlug(slug)) throw new BadRequestException('Use a short URL slug such as rackets');
+    try {
+      const row = await this.prisma.productCategory.create({
+        data: {
+          name,
+          slug,
+          image: dto.image?.trim() || null,
+          sortOrder: dto.sortOrder ?? 0,
+          isActive: dto.isActive ?? true,
+        },
+      });
+      await this.audit(actorId, 'create', 'product_category', row.id, row.slug);
+      return row;
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Category already exists');
+      throw e;
+    }
+  }
+
+  async updateProductCategory(actorId: string, id: string, dto: ProductCategoryDto) {
+    const row = await this.prisma.productCategory.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Category not found');
+    const name = dto.name.trim();
+    const slug = (dto.slug?.trim() || row.slug).toLowerCase();
+    if (!isCategorySlug(slug)) throw new BadRequestException('Use a short URL slug such as rackets');
+    try {
+      const updated = await this.prisma.productCategory.update({
+        where: { id },
+        data: {
+          name,
+          slug,
+          ...(dto.image !== undefined ? { image: dto.image?.trim() || null } : {}),
+          ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.audit(actorId, 'update', 'product_category', id, updated.slug);
+      return updated;
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Category already exists');
+      throw e;
+    }
+  }
+
+  async deleteProductCategory(actorId: string, id: string) {
+    const row = await this.prisma.productCategory.findUnique({
+      where: { id },
+      include: { _count: { select: { products: true } } },
+    });
+    if (!row) throw new NotFoundException('Category not found');
+    if (row._count.products > 0) {
+      throw new BadRequestException('Move products off this category, or deactivate it instead');
+    }
+    await this.prisma.productCategory.delete({ where: { id } });
+    await this.audit(actorId, 'delete', 'product_category', id, row.slug);
+    return { deleted: true };
   }
 
   listPayMethods(user: AuthUser) {
@@ -574,6 +855,7 @@ export class ShopsService {
     await this.publicProduct(dto.productId);
     const product = await this.prisma.product.findUnique({ where: { id: dto.productId } });
     if (!product || product.stock < 1) throw new BadRequestException('Out of stock');
+    if (dto.qty > product.stock) throw new BadRequestException(stockLimitMessage(product.stock));
     const cart = await this.prisma.shopCart.upsert({
       where: { userId: user.id },
       update: {},

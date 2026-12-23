@@ -318,6 +318,19 @@ async function main() {
   }
   console.log('Settings + badges seeded');
 
+  if ((await prisma.productCategory.count()) === 0) {
+    await prisma.productCategory.createMany({
+      data: [
+        { id: 'pcat_rackets', slug: 'rackets', name: 'Rackets', sortOrder: 1 },
+        { id: 'pcat_shoes', slug: 'shoes', name: 'Shoes', sortOrder: 2 },
+        { id: 'pcat_bags', slug: 'bags', name: 'Bags', sortOrder: 3 },
+        { id: 'pcat_accessories', slug: 'accessories', name: 'Accessories', sortOrder: 4 },
+        { id: 'pcat_balls', slug: 'balls', name: 'Balls', sortOrder: 5 },
+      ],
+    });
+  }
+  console.log('Product categories seeded');
+
   if ((await prisma.shopPlan.count({ where: { isDefault: true } })) === 0) {
     try {
       await prisma.shopPlan.create({

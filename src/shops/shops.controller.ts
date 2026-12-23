@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, Public } from '../common/auth';
 import { IdempotencyInterceptor } from '../common/idempotency/idempotency.interceptor';
 import { OffsetQueryDto } from '../common/pagination';
-import { CartItemDto, CheckoutDto, ShopListQueryDto } from './dto';
+import { CartItemDto, CheckoutDto, ProductListQueryDto, ShopListQueryDto } from './dto';
 import { ShopsService } from './shops.service';
 
 @ApiTags('shops')
@@ -32,6 +32,18 @@ export class ShopsController {
   @Get('shops/:id')
   detail(@Param('id') id: string) {
     return this.shops.publicDetail(id);
+  }
+
+  @Public()
+  @Get('product-categories')
+  catalogCategories() {
+    return this.shops.listCatalogCategories();
+  }
+
+  @Public()
+  @Get('products')
+  catalog(@Query() query: ProductListQueryDto) {
+    return this.shops.listPublicProducts(query);
   }
 
   @Public()

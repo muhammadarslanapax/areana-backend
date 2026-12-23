@@ -8,6 +8,19 @@ export const QTY_MAX = 99;
 export const INSTRUCTIONS_MAX = 500;
 export const SEARCH_MAX = 80;
 export const PAGE_MAX = 100;
+export const PRODUCT_IMAGE_MAX = 12;
+export const PRODUCT_VIDEO_MAX = 3;
+export const BRAND_MAX = 80;
+export const PRODUCT_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+export type ProductLevelName = (typeof PRODUCT_LEVELS)[number];
+
+export const DEFAULT_PRODUCT_CATEGORIES = [
+  { id: 'pcat_rackets', slug: 'rackets', name: 'Rackets', sortOrder: 1 },
+  { id: 'pcat_shoes', slug: 'shoes', name: 'Shoes', sortOrder: 2 },
+  { id: 'pcat_bags', slug: 'bags', name: 'Bags', sortOrder: 3 },
+  { id: 'pcat_accessories', slug: 'accessories', name: 'Accessories', sortOrder: 4 },
+  { id: 'pcat_balls', slug: 'balls', name: 'Balls', sortOrder: 5 },
+] as const;
 
 export type OwnerStatus = 'pending' | 'active' | 'suspended';
 export type OrderStatus = 'placed' | 'confirmed' | 'ready' | 'completed' | 'cancelled';
@@ -170,7 +183,7 @@ export function planCheckout(lines: CheckoutLine[]): { ok: true; groups: Checkou
     const qty = clampQty(line.qty);
     if (qty === null) return { ok: false, error: 'Quantity is out of range' };
     const stockAfter = stockAfterTake(line.stock, qty);
-    if (stockAfter === null) return { ok: false, error: 'Not enough stock' };
+    if (stockAfter === null) return { ok: false, error: stockLimitMessage(line.stock) };
     const group = byShop.get(line.shopId) ?? { shopId: line.shopId, lines: [], subtotal: 0 };
     group.lines.push({ productId: line.productId, qty, unitPrice: line.pricePkr, stockAfter });
     group.subtotal += line.pricePkr * qty;
@@ -230,4 +243,55 @@ export function searchResetsPage(previousQuery: string, nextQuery: string): bool
 
 export function clampSearch(q: string | undefined): string {
   return (q ?? '').trim().slice(0, SEARCH_MAX);
+}
+
+export function stockLimitMessage(stock: number): string {
+  if (!Number.isInteger(stock) || stock < 1) return 'Out of stock';
+  return `Only ${stock} left`;
+}
+
+export function slugifyCategory(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+export function isCategorySlug(value: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
+/** Escape LIKE wildcards so a search for "50%" cannot match every row. */
+export function likeSafe(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
+export function cleanBrand(value: string | undefined | null): string {
+  return (value ?? '').trim().slice(0, BRAND_MAX);
+}
+
+export function cleanMediaList(urls: string[] | undefined, max: number): string[] {
+  const out: string[] = [];
+  for (const raw of urls ?? []) {
+    const url = String(raw ?? '').trim();
+    if (!url || out.includes(url)) continue;
+    if (!(url.startsWith('/uploads/') || url.startsWith('https://') || url.startsWith('http://'))) continue;
+    out.push(url);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Null when the sale fields are valid. compareAt is the old, higher price. */
+export function compareAtError(pricePkr: number, compareAtPkr: number | null | undefined): string | null {
+  if (compareAtPkr === undefined || compareAtPkr === null) return null;
+  if (!Number.isInteger(compareAtPkr) || compareAtPkr < 0) return 'Old price is invalid';
+  if (compareAtPkr <= pricePkr) return 'Old price must be higher than the selling price';
+  return null;
+}
+
+export function publicCompareAt(pricePkr: number, compareAtPkr: number | null | undefined): number | null {
+  if (compareAtPkr == null || compareAtPkr <= pricePkr) return null;
+  return compareAtPkr;
 }
