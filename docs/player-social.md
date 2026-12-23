@@ -29,6 +29,9 @@ One review per completed booking — enforced by a unique constraint on `booking
 `rating` 1–5. After creation the venue's `rating` (average) and `ratingCount`
 are recomputed atomically.
 
+### `GET /reviews/me` — perm `reviews.write`
+The signed-in player's own reviews, including reviews of archived venues.
+
 ### `GET /venues/:id/reviews` — public
 Newest first (`CursorPage` with `total`), with reviewer name and any `ownerReply`.
 

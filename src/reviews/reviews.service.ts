@@ -67,6 +67,30 @@ export class ReviewsService {
     }
   }
 
+  /** Player history, including reviews of archived venues. */
+  async listMine(userId: string) {
+    const rows = await this.prisma.review.findMany({
+      where: { userId },
+      include: {
+        venue: { select: { id: true, name: true, archivedAt: true } },
+        booking: { select: { id: true, date: true, startMinutes: true, endMinutes: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      venueId: row.venueId,
+      venueName: row.venue.name,
+      venueArchived: row.venue.archivedAt != null,
+      bookingId: row.bookingId,
+      rating: row.rating,
+      comment: row.comment,
+      ownerReply: row.ownerReply,
+      createdAt: row.createdAt,
+      date: row.booking?.date ?? row.createdAt,
+    }));
+  }
+
   async listByVenue(venueId: string, cursor?: string, rawLimit?: number) {
     const limit = pageLimit(rawLimit, 20);
     const [total, rows] = await Promise.all([

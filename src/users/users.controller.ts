@@ -49,7 +49,8 @@ export class UsersController {
       3,
       1,
     );
-    return { ...me, provider: me.authProvider, noShowStrikeLimit };
+    const reviewsCount = await this.prisma.review.count({ where: { userId: user.id } });
+    return { ...me, provider: me.authProvider, noShowStrikeLimit, reviewsCount };
   }
 
   @Patch('me')

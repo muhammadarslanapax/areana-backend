@@ -175,6 +175,8 @@ feature).
 
 ## Review replies
 
+`GET /owner/disputes` (perm `bookings.manage` or `bookings.review`) lists booking disputes for venues the caller can operate. Owners cannot resolve; admin does that.
+
 `GET /owner/reviews?venueId=` (perm `reviews.reply`) and
 `POST /owner/reviews/:id/reply { "reply" }` — replies keep an edit trail
 (`ownerReplyHistory`); see [player-social.md](player-social.md).

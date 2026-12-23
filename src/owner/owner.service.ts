@@ -3473,6 +3473,30 @@ export class OwnerService {
     return out;
   }
 
+  /** Read-only booking disputes for venues this owner or staffer can operate. */
+  async listDisputes(user: AuthUser) {
+    const ids = await this.venueIds(user);
+    if (ids.length === 0) return [];
+    return this.prisma.dispute.findMany({
+      where: { booking: { venueId: { in: ids } } },
+      include: {
+        booking: {
+          select: {
+            id: true,
+            date: true,
+            startMinutes: true,
+            endMinutes: true,
+            status: true,
+            venue: { select: { id: true, name: true } },
+            court: { select: { name: true, sport: true } },
+          },
+        },
+        raisedBy: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   async reviews(user: AuthUser, venueId?: string, cursor?: string, rawLimit?: number) {
     const limit = pageLimit(rawLimit, 30);
     const ids = venueId ? [(await this.assertVenue(user, venueId)).id] : await this.venueIds(user);

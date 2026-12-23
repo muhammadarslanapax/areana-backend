@@ -325,6 +325,14 @@ export class OwnerController {
     return this.owner.createClosure(user, venueId, dto);
   }
 
+  // --------------------------------------------------------------- disputes
+  @RequireAnyPerm('bookings.manage', 'bookings.review')
+  @ApiTags('owner · disputes')
+  @Get('disputes')
+  async listDisputes(@CurrentUser() user: AuthUser) {
+    return wrapList(await this.owner.listDisputes(user));
+  }
+
   // --------------------------------------------------------------- bookings
   @RequireAnyPerm('bookings.manage', 'bookings.review')
   @ApiTags('owner · bookings')

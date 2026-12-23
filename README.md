@@ -63,7 +63,7 @@ GET  /api/bookings/me?filter=upcoming|past  PATCH /api/bookings/:id/cancel
 POST /api/bookings/:id/share  GET /api/bookings/shared/:code  POST /api/bookings/shared/:code/join
 POST /api/bookings/:id/reschedule   GET /api/bookings/validate-promo?code=&courtId=
 # player social
-GET/POST/DELETE /api/favorites   POST /api/reviews   GET /api/venues/:id/reviews
+GET/POST/DELETE /api/favorites   POST /api/reviews   GET /api/reviews/me   GET /api/venues/:id/reviews
 GET/POST /api/game-posts  POST /api/game-posts/:id/join|leave
 POST /api/venue-suggestions   POST /api/disputes   GET /api/referrals/me
 GET/PATCH /api/users/me   POST /api/users/me/device-tokens
@@ -78,6 +78,7 @@ POST /api/owner/bookings/walk-in   POST /api/owner/bookings/check-in-scan
 GET  /api/owner/reschedules   PATCH /api/owner/reschedules/:id/accept|reject
 GET  /api/owner/venues/:venueId/allowed-roles|staff   POST /api/owner/venues/:venueId/staff
 GET  /api/owner/customers   GET /api/owner/reviews   POST /api/owner/reviews/:id/reply
+GET  /api/owner/disputes
 # super admin (permission '*')
 GET /api/admin/analytics/overview|trends|breakdown|venues  (+ drill-downs)
 GET /api/admin/owners/pending   GET /api/admin/venues/pending
