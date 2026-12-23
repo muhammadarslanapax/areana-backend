@@ -36,6 +36,7 @@ import { ConversationsModule } from './conversations/conversations.module';
 import { SupportModule } from './support/support.module';
 import { ShopsModule } from './shops/shops.module';
 import { BlogModule } from './blog/blog.module';
+import { BuildersModule } from './builders/builders.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { BlogModule } from './blog/blog.module';
     SupportModule,
     ShopsModule,
     BlogModule,
+    BuildersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

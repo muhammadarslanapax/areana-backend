@@ -1207,3 +1207,80 @@ model BlogPost {
 
   @@index([status, publishedAt])
 }
+
+enum BuilderStatus {
+  draft
+  published
+}
+
+model BuilderType {
+  id        String           @id @default(cuid())
+  slug      String           @unique
+  name      String           @unique
+  sortOrder Int              @default(0)
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  companies BuilderCompany[]
+
+  @@index([isActive, sortOrder])
+}
+
+model BuilderCompany {
+  id             String           @id @default(cuid())
+  slug           String           @unique
+  name           String
+  typeId         String
+  type           BuilderType      @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  tagline        String           @default("")
+  about          String           @default("")
+  logoUrl        String?
+  coverUrl       String?
+  galleryUrls    String[]         @default([])
+  phone          String?
+  whatsapp       String?
+  email          String?
+  website        String?
+  address        String?
+  city           String           @default("")
+  lat            Float?
+  lng            Float?
+  services       String[]         @default([])
+  yearsActive    Int?
+  featured       Boolean          @default(false)
+  status         BuilderStatus    @default(draft)
+  publishedAt    DateTime?
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  projects       BuilderProject[]
+
+  @@index([status, publishedAt])
+  @@index([status, typeId, city])
+  @@index([typeId])
+}
+
+model BuilderProject {
+  id            String         @id @default(cuid())
+  companyId     String
+  company       BuilderCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  slug          String
+  title         String
+  summary       String         @default("")
+  description   String         @default("")
+  city          String         @default("")
+  completedYear Int?
+  clientName    String?
+  coverUrl      String?
+  galleryUrls   String[]       @default([])
+  featured      Boolean        @default(false)
+  sortOrder     Int            @default(0)
+  status        BuilderStatus  @default(draft)
+  publishedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([companyId, slug])
+  @@index([companyId, status, sortOrder])
+}

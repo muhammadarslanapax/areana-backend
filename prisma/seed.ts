@@ -285,6 +285,25 @@ async function main() {
   }
   console.log('Amenities seeded');
 
+  if ((await prisma.builderType.count()) === 0) {
+    const defaults = [
+      { slug: 'construction-company', name: 'Construction company', sortOrder: 0 },
+      { slug: 'arena-building-company', name: 'Arena building company', sortOrder: 1 },
+      { slug: 'turf-and-court-contractor', name: 'Turf and court contractor', sortOrder: 2 },
+      { slug: 'floodlights-and-electrical', name: 'Floodlights and electrical', sortOrder: 3 },
+      { slug: 'sports-equipment', name: 'Sports equipment', sortOrder: 4 },
+      { slug: 'other', name: 'Other', sortOrder: 5 },
+    ];
+    for (const type of defaults) {
+      try {
+        await prisma.builderType.create({ data: { ...type, isActive: true } });
+      } catch (e) {
+        if (!alreadySeeded(`builder type ${type.name}`, e)) throw e;
+      }
+    }
+  }
+  console.log('Builder types seeded');
+
   const settings: Record<string, string> = {
     commissionPct: '10',
     billingGraceDays: '14',

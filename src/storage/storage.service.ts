@@ -144,6 +144,15 @@ export class StorageService {
     return { url, blurhash: processed.blurhash, width: processed.width, height: processed.height };
   }
 
+  async saveBuilderImage(
+    file: Express.Multer.File,
+  ): Promise<{ url: string; blurhash: string; width: number; height: number }> {
+    const processed = await this.processImage(file);
+    const key = `builders/${randomBytes(8).toString('hex')}.${processed.ext}`;
+    const url = await this.storeProcessed(key, processed);
+    return { url, blurhash: processed.blurhash, width: processed.width, height: processed.height };
+  }
+
   /**
    * Store a venue clip as uploaded. No transcode: re-encoding a video
    * on this box exhausts memory, and the bytes were already checked.
