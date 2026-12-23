@@ -97,6 +97,28 @@ export function isCityPlace(input: {
   return Boolean(city && !area && label && label.toLowerCase() === city.toLowerCase());
 }
 
+const GENERIC_PLACE = /^(current location|nearby|near me)$/i;
+
+export function isGenericPlaceLabel(value: string | undefined): boolean {
+  const label = (value ?? '').trim();
+  return !label || GENERIC_PLACE.test(label);
+}
+
+/** Prefer the area name. A formatted address fills in when the label is generic. */
+export function withPlaceName(place: MappedPlace): MappedPlace | null {
+  if (!isGenericPlaceLabel(place.label)) return place;
+  const address = place.secondaryText.trim();
+  if (isGenericPlaceLabel(address)) return null;
+  const short = address
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(', ');
+  if (isGenericPlaceLabel(short)) return null;
+  return { ...place, primaryText: short, label: short };
+}
+
 /** Area + city for the Explore search field. Never returns "Nearby". */
 export function formatLocationLabel(
   parts: AddressComponent[] | undefined,

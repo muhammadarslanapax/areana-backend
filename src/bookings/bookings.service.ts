@@ -2201,7 +2201,12 @@ export class BookingsService {
         .pushToUser(b.userId, {
           title: 'Booking cancelled',
           body: `Your booking at ${venueName ?? 'the arena'} on ${b.date.toISOString().slice(0, 10)} was cancelled: ${reason}.`,
-          data: { type: 'booking_cancelled', venueId, link: '/bookings' },
+          data: {
+            type: 'booking_cancelled',
+            bookingId: b.id,
+            venueId,
+            link: `/bookings/${b.id}`,
+          },
         })
         .catch(() => {});
     }

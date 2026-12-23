@@ -51,6 +51,13 @@ const ROLES = [
     ],
     isSystem: true,
   },
+  {
+    name: 'shop_owner',
+    scope: 'shop' as const,
+    description: 'Shop owner — manages one sports shop',
+    permissions: ['shop.manage', 'catalog.manage', 'orders.manage', 'shop.billing.view'],
+    isSystem: true,
+  },
 ];
 
 async function main() {
@@ -285,11 +292,23 @@ async function main() {
     noShowStrikeLimit: '3',
     referralWelcomePct: '15',
     referralRewardPct: '10',
+    shopSubscriptionRequired: 'false',
   };
   for (const [key, value] of Object.entries(settings)) {
     await prisma.setting.upsert({ where: { key }, update: {}, create: { key, value } });
   }
   console.log('Settings + badges seeded');
+
+  if ((await prisma.shopPlan.count({ where: { isDefault: true } })) === 0) {
+    try {
+      await prisma.shopPlan.create({
+        data: { name: 'Shop', priceYearly: 12000, freeMonths: 3, isDefault: true },
+      });
+    } catch (e) {
+      if (!alreadySeeded('default shop plan', e)) throw e;
+    }
+  }
+  console.log('Shop plan seeded');
 }
 
 main()

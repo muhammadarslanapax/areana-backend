@@ -2253,7 +2253,11 @@ export class OwnerService {
             .pushToUser(req.booking.userId, {
               title: 'Reschedule declined',
               body: `Your reschedule request at ${venue.name} could not be honoured: ${err.message}`,
-              data: { type: 'reschedule_decision' },
+              data: {
+                type: 'reschedule_decision',
+                bookingId: req.bookingId,
+                link: `/bookings/${req.bookingId}`,
+              },
             })
             .catch(() => {});
         }
@@ -2484,7 +2488,11 @@ export class OwnerService {
             .pushToUser(req.booking.userId, {
               title: 'Reschedule declined',
               body: `Your reschedule request at ${venue.name} could not be honoured: ${err.message}`,
-              data: { type: 'reschedule_decision' },
+              data: {
+                type: 'reschedule_decision',
+                bookingId: req.bookingId,
+                link: `/bookings/${req.bookingId}`,
+              },
             })
             .catch(() => {});
         }
@@ -2551,7 +2559,7 @@ export class OwnerService {
     // squad chatter — accept and reject were both silent before.
     if (req.booking.userId) {
       await this.notifications
-        .notifyRescheduleDecision(req.booking.userId, true, venue.name)
+        .notifyRescheduleDecision(req.booking.userId, true, venue.name, req.bookingId)
         .catch(() => {});
     }
     // Round 5, R5-17: a rescheduled shared booking moves its
@@ -2588,7 +2596,7 @@ export class OwnerService {
     }
     if (req.booking.userId) {
       await this.notifications
-        .notifyRescheduleDecision(req.booking.userId, false, venue.name)
+        .notifyRescheduleDecision(req.booking.userId, false, venue.name, req.bookingId)
         .catch(() => {});
     }
     // Round 5, R5-17: a declined reschedule also reaches share

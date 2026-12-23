@@ -12,9 +12,9 @@ export function isProdLikeEnv(nodeEnv: string | undefined): boolean {
 }
 
 const GOOGLE_ANDROID_CLIENT_ID =
-  '777093148678-7e8rtcsr5p29ne8vbsbp2h57opmq79p2.apps.googleusercontent.com';
+  '404837736422-q2c7hr5bm655qql40m2kgfq5lkf9bcbh.apps.googleusercontent.com';
 const GOOGLE_IOS_CLIENT_ID =
-  '777093148678-morcmf0fm6lbhotqq1mo4n5op1nvdo46.apps.googleusercontent.com';
+  '404837736422-nhs8s9781o6e9m8151inncnhuqpgs9is.apps.googleusercontent.com';
 const DEFAULT_GOOGLE_CLIENT_IDS = `${GOOGLE_ANDROID_CLIENT_ID},${GOOGLE_IOS_CLIENT_ID}`;
 
 export const validationSchema = Joi.object({

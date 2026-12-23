@@ -113,6 +113,14 @@ type ReplayCheck = (
 
 const venueId = (params: Record<string, string>) => params.id;
 
+function samePaidUntil(stored: unknown, current: Date | null): boolean {
+  if (!current || !stored) return false;
+  const raw = stored instanceof Date ? stored.toISOString() : String(stored);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.getTime() === current.getTime();
+}
+
 /** Post-condition per keyed route. True = stored response still holds. */
 const REPLAY_CHECKS: Array<{
   method: string;
@@ -253,6 +261,29 @@ const REPLAY_CHECKS: Array<{
         v.freeUntilOverride,
         storedVenue.freeUntilOverride,
       );
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/orders$/,
+    check: async (prisma, _params, _body, stored) => {
+      const orders = stored.orders as { id?: string }[] | undefined;
+      const ids = (orders ?? []).map((order) => order.id).filter((id): id is string => !!id);
+      if (!ids.length) return false;
+      const count = await prisma.shopOrder.count({ where: { id: { in: ids } } });
+      return count === ids.length;
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/admin\/shops\/[^/]+\/billing\/mark-paid$/,
+    check: async (prisma, params, _body, stored) => {
+      const shop = await prisma.shop.findUnique({
+        where: { id: venueId(params) },
+        select: { paidUntil: true },
+      });
+      const storedShop = stored.shop as { paidUntil?: unknown } | undefined;
+      return samePaidUntil(storedShop?.paidUntil, shop?.paidUntil ?? null);
     },
   },
 ];

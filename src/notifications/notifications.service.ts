@@ -130,7 +130,7 @@ export class NotificationsService {
       type: input.type,
       bookingId: input.bookingId,
       venueId: input.venueId,
-      link: '/bookings',
+      link: `/bookings/${input.bookingId}`,
     };
     const jobs: Promise<void>[] = [];
     if (input.playerId) {
@@ -375,13 +375,23 @@ export class NotificationsService {
     });
   }
 
-  async notifyRescheduleDecision(userId: string, accepted: boolean, venueName: string) {
+  async notifyRescheduleDecision(
+    userId: string,
+    accepted: boolean,
+    venueName: string,
+    bookingId?: string,
+  ) {
+    const id = bookingId?.trim() ?? '';
     await this.pushToUser(userId, {
       title: accepted ? 'Reschedule approved' : 'Reschedule declined',
       body: accepted
         ? `Your booking at ${venueName} has been moved as requested.`
         : `Your reschedule request at ${venueName} was declined. Your original slot still stands.`,
-      data: { type: 'reschedule_decision', link: '/bookings' },
+      data: {
+        type: 'reschedule_decision',
+        ...(id ? { bookingId: id } : {}),
+        link: id ? `/bookings/${id}` : '/bookings',
+      },
     });
   }
 

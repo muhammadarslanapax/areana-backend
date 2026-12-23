@@ -12,9 +12,10 @@ import { PlansModule } from '../plans/plans.module';
 import { SportsModule } from '../sports/sports.module';
 import { AmenitiesModule } from '../amenities/amenities.module';
 import { AnalyticsService } from './analytics.service';
+import { ShopsModule } from '../shops/shops.module';
 
 @Module({
-  imports: [BadgesModule, BookingsModule, CourtsModule, DisputesModule, SuggestionsModule, SupportModule, StorageModule, PlansModule, SportsModule, AmenitiesModule],
+  imports: [BadgesModule, BookingsModule, CourtsModule, DisputesModule, SuggestionsModule, SupportModule, StorageModule, PlansModule, SportsModule, AmenitiesModule, ShopsModule],
   controllers: [AdminController],
   providers: [AdminService, AnalyticsService],
 })

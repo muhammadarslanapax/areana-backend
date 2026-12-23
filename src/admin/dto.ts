@@ -5,6 +5,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -134,6 +135,7 @@ export class SetSuggestionStatusDto {
 
 export class UpdateSettingsDto {
   @ApiProperty({ example: { commissionPct: '10' } })
+  @IsObject()
   settings: Record<string, string>;
 }
 

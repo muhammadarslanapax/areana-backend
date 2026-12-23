@@ -34,6 +34,7 @@ import { AmenitiesModule } from './amenities/amenities.module';
 import { PlacesModule } from './places/places.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { SupportModule } from './support/support.module';
+import { ShopsModule } from './shops/shops.module';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { SupportModule } from './support/support.module';
     PlacesModule,
     ConversationsModule,
     SupportModule,
+    ShopsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

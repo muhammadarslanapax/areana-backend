@@ -83,9 +83,9 @@ test('verifies a Google ID token against the configured audience', async () => {
 
 test('accepts Android and iOS Google client audiences', async () => {
   const android =
-    '777093148678-7e8rtcsr5p29ne8vbsbp2h57opmq79p2.apps.googleusercontent.com';
+    '404837736422-q2c7hr5bm655qql40m2kgfq5lkf9bcbh.apps.googleusercontent.com';
   const ios =
-    '777093148678-morcmf0fm6lbhotqq1mo4n5op1nvdo46.apps.googleusercontent.com';
+    '404837736422-nhs8s9781o6e9m8151inncnhuqpgs9is.apps.googleusercontent.com';
   for (const aud of [android, ios]) {
     const v = verifier({
       config: { googleClientIds: [android, ios] },
@@ -110,8 +110,8 @@ test('defaults Google audiences to the Android and iOS client IDs', () => {
   delete process.env.GOOGLE_CLIENT_IDS;
   try {
     assert.deepEqual(loadConfig().googleClientIds, [
-      '777093148678-7e8rtcsr5p29ne8vbsbp2h57opmq79p2.apps.googleusercontent.com',
-      '777093148678-morcmf0fm6lbhotqq1mo4n5op1nvdo46.apps.googleusercontent.com',
+      '404837736422-q2c7hr5bm655qql40m2kgfq5lkf9bcbh.apps.googleusercontent.com',
+      '404837736422-nhs8s9781o6e9m8151inncnhuqpgs9is.apps.googleusercontent.com',
     ]);
   } finally {
     if (prev === undefined) delete process.env.GOOGLE_CLIENT_IDS;
